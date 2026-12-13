@@ -1,11 +1,14 @@
-# Backend deploy: skip heavy Flutter/mobile paths (do NOT ignore all of ivr_frontend/
+# Backend deploy: skip heavy Flutter/mobile paths (do NOT ignore all of frontend/
 # or the separate Flutter Vercel project cannot find scripts/vercel_build.sh).
-ivr_frontend/android/
-ivr_frontend/ios/
-ivr_frontend/.dart_tool/
-ivr_frontend/build/
-ivr_frontend/.flutter-plugins
-ivr_frontend/.flutter-plugins-dependencies
+frontend/android/
+frontend/ios/
+frontend/windows/
+frontend/linux/
+frontend/macos/
+frontend/.dart_tool/
+frontend/build/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
 test/
 coverage/
 uploads/
