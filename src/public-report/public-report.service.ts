@@ -278,16 +278,23 @@ export class PublicReportService {
 
   /** Generate the URL that goes into a QR code for a given pole. */
   async getQrUrl(poleId: number) {
-    const pole = await this.prisma.electricPole.findUnique({
+    let pole = await this.prisma.electricPole.findUnique({
       where: { id: poleId },
-      select: { public_report_token: true, pole_number: true },
+      select: { id: true, public_report_token: true, pole_number: true },
     });
-    if (!pole || !pole.public_report_token) {
-      throw new NotFoundException('Pole not found or has no public token');
+    if (!pole) {
+      throw new NotFoundException('Pole not found');
+    }
+    if (!pole.public_report_token) {
+      const token = require('crypto').randomUUID();
+      pole = await this.prisma.electricPole.update({
+        where: { id: poleId },
+        data: { public_report_token: token },
+        select: { id: true, public_report_token: true, pole_number: true },
+      });
     }
     const webBase =
-      process.env.WEB_APP_BASE_URL ??
-      'https://ivr-system-sengotics.vercel.app';
+      process.env.WEB_APP_BASE_URL ?? 'https://makkalkural.sengotics.com';
     return {
       pole_number: pole.pole_number,
       url: `${webBase}/public/report/${pole.public_report_token}`,
