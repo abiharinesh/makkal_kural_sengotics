@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:makkal_kural/features/modules/admin/data/models/complaint_model.dart';
 import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/voice_agent_audio_player.dart';
 
@@ -420,6 +421,23 @@ class _ComplaintsConsoleViewState extends State<ComplaintsConsoleView> {
                       borderRadius: BorderRadius.circular(9),
                       borderSide: const BorderSide(color: _teal),
                     ),
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.go('/announcements'),
+                icon: const Icon(Icons.campaign_outlined, size: 17),
+                label: const Text(
+                  'Notices & Support',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _teal,
+                  side: const BorderSide(color: _border),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
                   ),
                 ),
               ),

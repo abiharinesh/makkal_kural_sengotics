@@ -24,6 +24,7 @@ import 'package:makkal_kural/features/dashboard/presentation/screens/role_dashbo
 import 'package:makkal_kural/features/modules/admin/presentation/screens/panchayat_management.dart';
 import 'package:makkal_kural/features/modules/admin/presentation/screens/user_management.dart';
 import 'package:makkal_kural/features/modules/admin/presentation/screens/complaint_management.dart';
+import 'package:makkal_kural/features/modules/admin/presentation/screens/announcements_support_screen.dart';
 import 'package:makkal_kural/features/modules/admin/presentation/screens/ai_settings_screen.dart';
 import 'package:makkal_kural/features/modules/document_templates/presentation/document_templates_settings_screen.dart';
 import 'package:makkal_kural/features/modules/insights/presentation/service_analytics_screen.dart';
@@ -430,6 +431,10 @@ GoRouter createRouter(AuthBloc authBloc) {
             path: '/complaints/:id',
             builder: (context, state) =>
                 _byId(state, (id) => PAComplaintDetailScreen(complaintId: id)),
+          ),
+          GoRoute(
+            path: '/announcements',
+            builder: (context, state) => const AnnouncementsSupportScreen(),
           ),
           GoRoute(
             path: '/superadmin/electricians',
@@ -901,6 +906,8 @@ String _getTitle(String location) {
       return 'User Management';
     case '/complaints':
       return 'Complaint Management';
+    case '/announcements':
+      return 'Announcements & Support';
     case '/superadmin/electricians':
     case '/admin/electricians':
       return 'Field electricians';
