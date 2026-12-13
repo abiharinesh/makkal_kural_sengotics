@@ -7,8 +7,8 @@ import 'package:makkal_kural/config/app_theme.dart';
 enum MetricTone { neutral, good, warn, bad }
 
 /// A counter above the list.
-class IvrMetric extends StatelessWidget {
-  const IvrMetric({
+class VoiceMetric extends StatelessWidget {
+  const VoiceMetric({
     super.key,
     required this.label,
     required this.value,

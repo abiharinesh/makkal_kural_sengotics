@@ -9,10 +9,10 @@ import 'package:makkal_kural/features/modules/voice_agent/presentation/voice_cal
 ///
 /// "Voice Calls" and "IVR Logs" were two sidebar entries onto two views of the
 /// same call. Nobody looks at one without the other.
-class IvrOperationsHub extends StatelessWidget {
+class VoiceAgentHub extends StatelessWidget {
   final int initialIndex;
 
-  const IvrOperationsHub({super.key, this.initialIndex = 0});
+  const VoiceAgentHub({super.key, this.initialIndex = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +29,7 @@ class IvrOperationsHub extends StatelessWidget {
         HubTab(
           icon: Icons.receipt_long_rounded,
           label: 'Interaction logs',
-          builder: (_) => const IvrLogsScreen(),
+          builder: (_) => const VoiceAgentLogsScreen(),
         ),
         HubTab(
           icon: Icons.webhook_rounded,

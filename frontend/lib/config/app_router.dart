@@ -517,11 +517,11 @@ GoRouter createRouter(AuthBloc authBloc) {
           // Voice & IVR
           GoRoute(
             path: '/voice-calls',
-            builder: (context, state) => const IvrOperationsHub(initialIndex: 0),
+            builder: (context, state) => const VoiceAgentHub(initialIndex: 0),
           ),
           GoRoute(
             path: '/ivr-logs',
-            builder: (context, state) => const IvrOperationsHub(initialIndex: 1),
+            builder: (context, state) => const VoiceAgentHub(initialIndex: 1),
           ),
           GoRoute(
             path: '/analytics',
@@ -710,7 +710,7 @@ GoRouter createRouter(AuthBloc authBloc) {
           ),
           GoRoute(
             path: '/voice-ivr',
-            builder: (context, state) => const IvrOperationsHub(),
+            builder: (context, state) => const VoiceAgentHub(),
           ),
           GoRoute(
             path: '/water',

@@ -10,23 +10,23 @@ import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/v
 /// said, this one about whether the menu worked. A call that reached the end
 /// without producing a ticket is a flow problem, and it is the row an operator
 /// needs to find.
-class IvrLogsScreen extends StatefulWidget {
-  const IvrLogsScreen({super.key, this.repository});
+class VoiceAgentLogsScreen extends StatefulWidget {
+  const VoiceAgentLogsScreen({super.key, this.repository});
 
   /// Injected by tests. The screen builds its own against the live API when
   /// this is null, so nothing at the call sites has to know it exists.
-  final IvrOperationsRepository? repository;
+  final VoiceAgentRepository? repository;
 
   @override
-  State<IvrLogsScreen> createState() => _IvrLogsScreenState();
+  State<VoiceAgentLogsScreen> createState() => _VoiceAgentLogsScreenState();
 }
 
-class _IvrLogsScreenState extends State<IvrLogsScreen> {
-  late final _repo = widget.repository ?? IvrOperationsRepository();
+class _VoiceAgentLogsScreenState extends State<VoiceAgentLogsScreen> {
+  late final _repo = widget.repository ?? VoiceAgentRepository();
   final _search = TextEditingController();
 
-  List<IvrCallRecord> _rows = const [];
-  IvrSummary _summary = IvrSummary.empty;
+  List<VoiceAgentCallRecord> _rows = const [];
+  VoiceAgentSummary _summary = VoiceAgentSummary.empty;
   bool _loading = true;
   String? _error;
   bool _problemsOnly = false;
@@ -55,8 +55,8 @@ class _IvrLogsScreenState extends State<IvrLogsScreen> {
       ]);
       if (!mounted) return;
       setState(() {
-        _rows = results[0] as List<IvrCallRecord>;
-        _summary = results[1] as IvrSummary;
+        _rows = results[0] as List<VoiceAgentCallRecord>;
+        _summary = results[1] as VoiceAgentSummary;
         _loading = false;
       });
     } catch (e) {
@@ -68,7 +68,7 @@ class _IvrLogsScreenState extends State<IvrLogsScreen> {
     }
   }
 
-  List<IvrCallRecord> get _visible => _problemsOnly
+  List<VoiceAgentCallRecord> get _visible => _problemsOnly
       ? _rows.where((r) => r.hasError || !r.complaintCreated).toList()
       : _rows;
 
@@ -91,13 +91,13 @@ class _IvrLogsScreenState extends State<IvrLogsScreen> {
         spacing: 12,
         runSpacing: 12,
         children: [
-          IvrMetric(
+          VoiceMetric(
             label: 'CALLS RECEIVED',
             value: '${_summary.totalCalls}',
             icon: Icons.phone_in_talk_rounded,
             caption: '${_summary.callsLast30Days} in the last 30 days',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'CONTAINMENT',
             value: '${_summary.containmentPct}',
             icon: Icons.support_agent_rounded,
@@ -106,14 +106,14 @@ class _IvrLogsScreenState extends State<IvrLogsScreen> {
                 : MetricTone.warn,
             caption: 'handled without an agent',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'TICKETS RAISED',
             value: '${_summary.complaintsRaised}',
             icon: Icons.assignment_rounded,
             tone: MetricTone.good,
             caption: 'straight from the call',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'FLOW ERRORS',
             value: '${_summary.failedProcessing}',
             icon: Icons.warning_amber_rounded,
@@ -241,7 +241,7 @@ class _IvrLogsScreenState extends State<IvrLogsScreen> {
     );
   }
 
-  Widget _row(IvrCallRecord r, bool striped) {
+  Widget _row(VoiceAgentCallRecord r, bool striped) {
     final fmt = DateFormat('d MMM, h:mm a');
 
     Widget cell(Widget child, int flex) => Expanded(flex: flex, child: child);

@@ -100,7 +100,7 @@ class _InteractionDetailScreenState extends State<InteractionDetailScreen> {
                               const SizedBox(height: 16),
                               if (_interaction!.audioUrl != null &&
                                   _interaction!.audioUrl!.isNotEmpty) ...[
-                                IvrAudioPlayer(
+                                VoiceAudioPlayer(
                                   audioUrl: _interaction!.audioUrl!,
                                   title:
                                       'Exotel Voice Recording (${_interaction!.customerNumber ?? "Citizen"})',
@@ -284,7 +284,7 @@ class _InteractionDetailScreenState extends State<InteractionDetailScreen> {
       );
     }
 
-    return IvrTranscriptViewer(
+    return VoiceTranscriptViewer(
       transcriptTamil: text,
       transcriptEnglish: null,
     );

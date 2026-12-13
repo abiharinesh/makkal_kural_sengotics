@@ -1,4 +1,4 @@
-# ivr_frontend
+# Makkal Kural Frontend (`makkal_kural`)
 
 A new Flutter project.
 

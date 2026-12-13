@@ -1,6 +1,6 @@
 # Deploying Flutter Web to Vercel (with Google Maps)
 
-**Note:** Locally, the single `.env` is at the **repo root** (`ivr_system_sengotics/.env`). The frontend has its own `.env` only because Flutter loads env from inside its project; sync with `node ivr_frontend/scripts/sync_env_from_root.js`. On Vercel you set the key in the dashboard (see below).
+**Note:** Locally, the single `.env` is at the **repo root** (`.env`). The frontend has its own `.env` only because Flutter loads env from inside its project; sync with `node frontend/scripts/sync_env_from_root.js`. On Vercel you set the key in the dashboard (see below).
 
 ## 1. Environment variable
 
@@ -17,10 +17,10 @@ Restrict the key to your domain in Google Cloud Console (e.g. `*.vercel.app` and
 So the Flutter app gets the key at build time, run the inject script before building:
 
 ```bash
-cd ivr_frontend && sh scripts/vercel_build.sh
+cd frontend && sh scripts/vercel_build.sh
 ```
 
-If the frontend is the only thing deployed (root = `ivr_frontend`):
+If the frontend is the only thing deployed (root = `frontend`):
 
 ```bash
 sh scripts/vercel_build.sh

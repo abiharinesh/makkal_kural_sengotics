@@ -106,34 +106,34 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
         spacing: 12,
         runSpacing: 12,
         children: [
-          IvrMetric(
+          VoiceMetric(
             label: 'WEBHOOK SESSIONS',
             value: '$total',
             icon: Icons.webhook_rounded,
             caption: 'Exotel bot sessions',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'IN PROGRESS',
             value: '$inProgress',
             icon: Icons.podcasts_rounded,
             tone: (inProgress as num) > 0 ? MetricTone.warn : MetricTone.neutral,
             caption: 'active / turn events',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'COMPLETED',
             value: '$completed',
             icon: Icons.check_circle_outline_rounded,
             tone: MetricTone.good,
             caption: 'session_end received',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'AGENT TRANSFERS',
             value: '$transferred',
             icon: Icons.phone_forwarded_rounded,
             tone: (transferred as num) > 0 ? MetricTone.warn : MetricTone.neutral,
             caption: 'pre_agent_transfer',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'WITH RECORDING',
             value: '$withRecording',
             icon: Icons.graphic_eq_rounded,
@@ -495,11 +495,11 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
                   ],
                   if (audioUrl != null && audioUrl.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    IvrAudioPlayer(audioUrl: audioUrl),
+                    VoiceAudioPlayer(audioUrl: audioUrl),
                   ],
                   if (transcript.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    IvrTranscriptViewer(transcriptTamil: transcript),
+                    VoiceTranscriptViewer(transcriptTamil: transcript),
                   ],
                   const SizedBox(height: 10),
                   Row(

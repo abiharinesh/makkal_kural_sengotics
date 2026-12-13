@@ -20,17 +20,17 @@ import 'package:makkal_kural/features/modules/voice_agent/presentation/voice_cal
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
 
-class _FakeIvrRepo implements IvrOperationsRepository {
-  _FakeIvrRepo({this.voice = const [], this.logs = const [], this.fail = false});
+class _FakeVoiceAgentRepo implements VoiceAgentRepository {
+  _FakeVoiceAgentRepo({this.voice = const [], this.logs = const [], this.fail = false});
 
   final List<VoiceCallRecord> voice;
-  final List<IvrCallRecord> logs;
+  final List<VoiceAgentCallRecord> logs;
   final bool fail;
 
   @override
-  Future<IvrSummary> summary({bool forceRefresh = true}) async {
+  Future<VoiceAgentSummary> summary({bool forceRefresh = true}) async {
     if (fail) throw Exception('backend unreachable');
-    return const IvrSummary(
+    return const VoiceAgentSummary(
       totalCalls: 220,
       callsLast30Days: 220,
       complaintsRaised: 64,
@@ -48,7 +48,7 @@ class _FakeIvrRepo implements IvrOperationsRepository {
   }
 
   @override
-  Future<List<IvrCallRecord>> calls({String? search}) async {
+  Future<List<VoiceAgentCallRecord>> calls({String? search}) async {
     if (fail) throw Exception('backend unreachable');
     return logs;
   }
@@ -117,13 +117,13 @@ VoiceCallRecord voiceCall({
       urgency: 'high',
     );
 
-IvrCallRecord ivrCall({
+VoiceAgentCallRecord ivrCall({
   String? number = '+919873227832',
   int? duration = 168,
   bool created = false,
   String? error,
 }) =>
-    IvrCallRecord(
+    VoiceAgentCallRecord(
       callSid: 'CA784849580219',
       callerNumber: number,
       callTo: '+914422334455',
@@ -220,7 +220,7 @@ void main() {
         (tester) async {
       await pump(
         tester,
-        VoiceCallsScreen(repository: _FakeIvrRepo(voice: [voiceCall()])),
+        VoiceCallsScreen(repository: _FakeVoiceAgentRepo(voice: [voiceCall()])),
       );
 
       expect(find.text('+916349861781'), findsOneWidget);
@@ -234,7 +234,7 @@ void main() {
       await pump(
         tester,
         VoiceCallsScreen(
-          repository: _FakeIvrRepo(voice: [voiceCall(complaintId: null)]),
+          repository: _FakeVoiceAgentRepo(voice: [voiceCall(complaintId: null)]),
         ),
       );
       expect(find.text('No ticket'), findsOneWidget);
@@ -245,7 +245,7 @@ void main() {
       await pump(
         tester,
         VoiceCallsScreen(
-          repository: _FakeIvrRepo(
+          repository: _FakeVoiceAgentRepo(
             voice: [voiceCall(number: null, transcript: null, confidence: null)],
           ),
         ),
@@ -256,7 +256,7 @@ void main() {
     });
 
     testWidgets('says so when nothing matches', (tester) async {
-      await pump(tester, VoiceCallsScreen(repository: _FakeIvrRepo()));
+      await pump(tester, VoiceCallsScreen(repository: _FakeVoiceAgentRepo()));
       expect(find.text('No recorded calls match that'), findsOneWidget);
     });
 
@@ -265,7 +265,7 @@ void main() {
       // A separate test rather than a second pump: re-pumping the same widget
       // type reuses the State, and `late final _repo` holds the first
       // repository forever.
-      await pump(tester, VoiceCallsScreen(repository: _FakeIvrRepo(fail: true)));
+      await pump(tester, VoiceCallsScreen(repository: _FakeVoiceAgentRepo(fail: true)));
       expect(find.text('Could not load'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
     });
@@ -276,7 +276,7 @@ void main() {
         (tester) async {
       await pump(
         tester,
-        IvrLogsScreen(repository: _FakeIvrRepo(logs: [ivrCall()])),
+        VoiceAgentLogsScreen(repository: _FakeVoiceAgentRepo(logs: [ivrCall()])),
       );
 
       expect(find.text('+919873227832'), findsOneWidget);
@@ -288,8 +288,8 @@ void main() {
     testWidgets('surfaces the phase that failed', (tester) async {
       await pump(
         tester,
-        IvrLogsScreen(
-          repository: _FakeIvrRepo(
+        VoiceAgentLogsScreen(
+          repository: _FakeVoiceAgentRepo(
             logs: [ivrCall(error: 'Recording download timed out after 30s.')],
           ),
         ),
@@ -301,8 +301,8 @@ void main() {
         (tester) async {
       await pump(
         tester,
-        IvrLogsScreen(
-          repository: _FakeIvrRepo(logs: [ivrCall(created: true)]),
+        VoiceAgentLogsScreen(
+          repository: _FakeVoiceAgentRepo(logs: [ivrCall(created: true)]),
         ),
       );
       expect(find.text('#88'), findsOneWidget);
@@ -316,8 +316,8 @@ void main() {
     testWidgets('handles a call with no duration or number', (tester) async {
       await pump(
         tester,
-        IvrLogsScreen(
-          repository: _FakeIvrRepo(logs: [ivrCall(number: null, duration: null)]),
+        VoiceAgentLogsScreen(
+          repository: _FakeVoiceAgentRepo(logs: [ivrCall(number: null, duration: null)]),
         ),
       );
       expect(tester.takeException(), isNull);
@@ -449,7 +449,7 @@ void main() {
     testWidgets('voice calls', (tester) async {
       await pump(
         tester,
-        VoiceCallsScreen(repository: _FakeIvrRepo(voice: [voiceCall()])),
+        VoiceCallsScreen(repository: _FakeVoiceAgentRepo(voice: [voiceCall()])),
         size: phone,
       );
       expect(tester.takeException(), isNull);
@@ -458,7 +458,7 @@ void main() {
     testWidgets('ivr log', (tester) async {
       await pump(
         tester,
-        IvrLogsScreen(repository: _FakeIvrRepo(logs: [ivrCall()])),
+        VoiceAgentLogsScreen(repository: _FakeVoiceAgentRepo(logs: [ivrCall()])),
         size: phone,
       );
       expect(tester.takeException(), isNull);

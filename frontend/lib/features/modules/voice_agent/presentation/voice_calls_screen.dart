@@ -13,18 +13,18 @@ import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/v
 class VoiceCallsScreen extends StatefulWidget {
   const VoiceCallsScreen({super.key, this.repository});
 
-  final IvrOperationsRepository? repository;
+  final VoiceAgentRepository? repository;
 
   @override
   State<VoiceCallsScreen> createState() => _VoiceCallsScreenState();
 }
 
 class _VoiceCallsScreenState extends State<VoiceCallsScreen> {
-  late final _repo = widget.repository ?? IvrOperationsRepository();
+  late final _repo = widget.repository ?? VoiceAgentRepository();
   final _search = TextEditingController();
 
   List<VoiceCallRecord> _calls = const [];
-  IvrSummary _summary = IvrSummary.empty;
+  VoiceAgentSummary _summary = VoiceAgentSummary.empty;
   bool _loading = true;
   String? _error;
   String? _status;
@@ -55,7 +55,7 @@ class _VoiceCallsScreenState extends State<VoiceCallsScreen> {
       if (!mounted) return;
       setState(() {
         _calls = results[0] as List<VoiceCallRecord>;
-        _summary = results[1] as IvrSummary;
+        _summary = results[1] as VoiceAgentSummary;
         _loading = false;
       });
     } catch (e) {
@@ -86,20 +86,20 @@ class _VoiceCallsScreenState extends State<VoiceCallsScreen> {
         spacing: 12,
         runSpacing: 12,
         children: [
-          IvrMetric(
+          VoiceMetric(
             label: 'TRANSCRIBED',
             value: '${_summary.transcribed}',
             icon: Icons.record_voice_over_rounded,
             caption: 'of ${_summary.totalCalls} calls',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'RAISED A TICKET',
             value: '${_summary.complaintsRaised}',
             icon: Icons.assignment_turned_in_rounded,
             tone: MetricTone.good,
             caption: '${_summary.containmentPct}% of all calls',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'AVG CONFIDENCE',
             value: _summary.avgConfidence == null
                 ? '—'
@@ -110,7 +110,7 @@ class _VoiceCallsScreenState extends State<VoiceCallsScreen> {
                 : MetricTone.warn,
             caption: 'speech recognition',
           ),
-          IvrMetric(
+          VoiceMetric(
             label: 'FAILED PROCESSING',
             value: '${_summary.failedProcessing}',
             icon: Icons.error_outline_rounded,
@@ -340,7 +340,7 @@ class _VoiceCallsScreenState extends State<VoiceCallsScreen> {
 
       // 1. Audio Player for Call Recording
       if (c.audioUrl != null && c.audioUrl!.trim().isNotEmpty) ...[
-        IvrAudioPlayer(
+        VoiceAudioPlayer(
           audioUrl: c.audioUrl!,
           voiceCallId: c.id,
           title: 'CALL RECORDING (EXOTEL)',
@@ -370,7 +370,7 @@ class _VoiceCallsScreenState extends State<VoiceCallsScreen> {
 
       // 2. Multi-turn Transcript Viewer with Tamil / English toggle
       if (c.transcript != null && c.transcript!.trim().isNotEmpty) ...[
-        IvrTranscriptViewer(
+        VoiceTranscriptViewer(
           transcriptTamil: c.transcript!,
           transcriptEnglish: c.transcriptEnglish,
         ),

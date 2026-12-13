@@ -7,8 +7,8 @@ import 'package:makkal_kural/config/app_theme.dart';
 /// Formats multi-turn conversations between the AI Voicebot and Citizen
 /// into conversational speech bubbles with speaker avatars and dual Tamil/English view.
 /// Also elegantly handles structured session metadata and completion statuses.
-class IvrTranscriptViewer extends StatefulWidget {
-  const IvrTranscriptViewer({
+class VoiceTranscriptViewer extends StatefulWidget {
+  const VoiceTranscriptViewer({
     super.key,
     required this.transcriptTamil,
     this.transcriptEnglish,
@@ -18,10 +18,10 @@ class IvrTranscriptViewer extends StatefulWidget {
   final String? transcriptEnglish;
 
   @override
-  State<IvrTranscriptViewer> createState() => _IvrTranscriptViewerState();
+  State<VoiceTranscriptViewer> createState() => _VoiceTranscriptViewerState();
 }
 
-class _IvrTranscriptViewerState extends State<IvrTranscriptViewer> {
+class _VoiceTranscriptViewerState extends State<VoiceTranscriptViewer> {
   bool _showEnglish = false;
 
   bool get _hasEnglish =>

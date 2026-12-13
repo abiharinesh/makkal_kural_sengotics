@@ -55,7 +55,7 @@ The Licensor grants the Licensee a **non-exclusive, non-transferable, revocable,
 - IoT telemetry monitoring for utility assets (overhead water tanks, flow rates, pipeline pressure);
 - End-to-end e-tendering, procurement, and work-order lifecycle management;
 - Secure vendor management with invite-only quotation access and automated PDF document generation;
-- IVR-based automated citizen helpdesk with AI-powered voice processing and ticket creation;
+- AI Voice Agent automated citizen helpdesk with AI-powered voice processing and ticket creation;
 - Field verification and AI-OCR inspection for on-ground quality assurance;
 - Multi-tier role-based administration with geo-fenced complaint resolution;
 - MIS reporting, analytics dashboards, and automated export of compliance records.

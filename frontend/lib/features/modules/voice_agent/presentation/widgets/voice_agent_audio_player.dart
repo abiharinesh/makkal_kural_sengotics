@@ -12,8 +12,8 @@ import 'package:web/web.dart' as web;
 /// Supports authenticated in-browser streaming via backend audio proxy,
 /// play/pause, seek scrubber, elapsed & total duration display,
 /// and download/open in new tab.
-class IvrAudioPlayer extends StatefulWidget {
-  const IvrAudioPlayer({
+class VoiceAudioPlayer extends StatefulWidget {
+  const VoiceAudioPlayer({
     super.key,
     required this.audioUrl,
     this.voiceCallId,
@@ -25,10 +25,10 @@ class IvrAudioPlayer extends StatefulWidget {
   final String title;
 
   @override
-  State<IvrAudioPlayer> createState() => _IvrAudioPlayerState();
+  State<VoiceAudioPlayer> createState() => _VoiceAudioPlayerState();
 }
 
-class _IvrAudioPlayerState extends State<IvrAudioPlayer> {
+class _VoiceAudioPlayerState extends State<VoiceAudioPlayer> {
   web.HTMLAudioElement? _webAudio;
   bool _isPlaying = false;
   bool _isLoading = false;
@@ -44,7 +44,7 @@ class _IvrAudioPlayerState extends State<IvrAudioPlayer> {
   }
 
   @override
-  void didUpdateWidget(covariant IvrAudioPlayer oldWidget) {
+  void didUpdateWidget(covariant VoiceAudioPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.audioUrl != widget.audioUrl ||
         oldWidget.voiceCallId != widget.voiceCallId) {

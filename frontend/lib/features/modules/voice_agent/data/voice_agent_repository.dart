@@ -99,7 +99,7 @@ class VoiceCallRecord {
 }
 
 /// One row of the IVR interaction log: what the caller pressed, where it ended.
-class IvrCallRecord {
+class VoiceAgentCallRecord {
   final String callSid;
   final String? callerNumber;
   final String? callTo;
@@ -115,7 +115,7 @@ class IvrCallRecord {
   final String? phase2Status;
   final String? lastError;
 
-  const IvrCallRecord({
+  const VoiceAgentCallRecord({
     required this.callSid,
     required this.callerNumber,
     required this.callTo,
@@ -134,7 +134,7 @@ class IvrCallRecord {
 
   bool get hasError => lastError != null;
 
-  factory IvrCallRecord.fromJson(Map<String, dynamic> j) => IvrCallRecord(
+  factory VoiceAgentCallRecord.fromJson(Map<String, dynamic> j) => VoiceAgentCallRecord(
         callSid: j['call_sid'] as String? ?? '',
         callerNumber: j['caller_number'] as String?,
         callTo: j['call_to'] as String?,
@@ -156,7 +156,7 @@ class IvrCallRecord {
 }
 
 /// The counters above both lists.
-class IvrSummary {
+class VoiceAgentSummary {
   final int totalCalls;
   final int callsLast30Days;
   final int complaintsRaised;
@@ -165,7 +165,7 @@ class IvrSummary {
   final int transcribed;
   final double? avgConfidence;
 
-  const IvrSummary({
+  const VoiceAgentSummary({
     required this.totalCalls,
     required this.callsLast30Days,
     required this.complaintsRaised,
@@ -175,7 +175,7 @@ class IvrSummary {
     required this.avgConfidence,
   });
 
-  static const empty = IvrSummary(
+  static const empty = VoiceAgentSummary(
     totalCalls: 0,
     callsLast30Days: 0,
     complaintsRaised: 0,
@@ -185,7 +185,7 @@ class IvrSummary {
     avgConfidence: null,
   );
 
-  factory IvrSummary.fromJson(Map<String, dynamic> j) => IvrSummary(
+  factory VoiceAgentSummary.fromJson(Map<String, dynamic> j) => VoiceAgentSummary(
         totalCalls: _int(j['total_calls']),
         callsLast30Days: _int(j['calls_last_30_days']),
         complaintsRaised: _int(j['complaints_raised']),
@@ -196,16 +196,16 @@ class IvrSummary {
       );
 }
 
-class IvrOperationsRepository {
+class VoiceAgentRepository {
   final ApiClient _api;
 
-  IvrOperationsRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
+  VoiceAgentRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
 
   static const String _base = '/api/voice-agent-operations';
 
-  Future<IvrSummary> summary({bool forceRefresh = true}) async {
+  Future<VoiceAgentSummary> summary({bool forceRefresh = true}) async {
     final data = await _api.get('$_base/summary', forceRefresh: forceRefresh);
-    return IvrSummary.fromJson(Map<String, dynamic>.from(data as Map));
+    return VoiceAgentSummary.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
   Future<List<VoiceCallRecord>> voiceCalls({String? search, String? status}) async {
@@ -227,14 +227,14 @@ class IvrOperationsRepository {
     return Map<String, dynamic>.from(data as Map);
   }
 
-  Future<List<IvrCallRecord>> calls({String? search}) async {
+  Future<List<VoiceAgentCallRecord>> calls({String? search}) async {
     final data = await _api.get(
       '$_base/calls',
       queryParams: {if (search != null && search.isNotEmpty) 'search': search},
       forceRefresh: true,
     );
     return (data as List)
-        .map((e) => IvrCallRecord.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map((e) => VoiceAgentCallRecord.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
   }
 }
