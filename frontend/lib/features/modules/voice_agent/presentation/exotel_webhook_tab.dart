@@ -6,12 +6,9 @@ import 'package:intl/intl.dart';
 import 'package:makkal_kural/config/app_theme.dart';
 import 'package:makkal_kural/core/api/api_client.dart';
 import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/voice_agent_audio_player.dart';
-import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/voice_agent_shared.dart';
-import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/voice_agent_transcript_viewer.dart';
 
-/// Visualizes Exotel AI Voicebot webhook lifecycle data (`session_start`,
-/// `transcript_events`, `pre_agent_transfer`, `session_end`) inside the
-/// AI Voice Agent hub.
+/// Exotel-style split-pane Interactions & Transcript viewer inside the
+/// AI Voice Agent hub (`/api/bot/interactions`).
 class ExotelWebhookTab extends StatefulWidget {
   const ExotelWebhookTab({super.key});
 
@@ -21,15 +18,20 @@ class ExotelWebhookTab extends StatefulWidget {
 
 class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
   final _searchCtrl = TextEditingController();
+  final _horizontalScrollCtrl = ScrollController();
+
   bool _loading = true;
   String? _error;
-  String _statusFilter = 'all';
-  int? _expandedId;
-  final Set<int> _showRawJsonIds = {};
+  String _agentFilter = 'all';
+  String _outcomeFilter = 'all';
+  String _dateRangeFilter = '7d';
+  int _rowsPerPage = 20;
+  int _pageIndex = 0;
+  int _detailTabIndex = 0; // 0 = Transcript, 1 = Details
+  bool _showRawJson = false;
 
-  Map<String, dynamic> _summary = const {};
-  Map<String, dynamic> _analytics = const {};
   List<Map<String, dynamic>> _items = const [];
+  Map<String, dynamic>? _selected;
 
   @override
   void initState() {
@@ -40,6 +42,7 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _horizontalScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -49,8 +52,8 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
       _error = null;
     });
     try {
-      final params = <String, String>{'take': '50'};
-      if (_statusFilter != 'all') params['status'] = _statusFilter;
+      final params = <String, String>{'take': '100'};
+      if (_outcomeFilter != 'all') params['status'] = _outcomeFilter;
       final q = _searchCtrl.text.trim();
       if (q.isNotEmpty) params['search'] = q;
 
@@ -66,9 +69,16 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
 
       if (!mounted) return;
       setState(() {
-        _summary = Map<String, dynamic>.from(map['summary'] as Map? ?? {});
-        _analytics = Map<String, dynamic>.from(map['analytics'] as Map? ?? {});
         _items = rawItems;
+        _pageIndex = 0;
+        if (_selected != null) {
+          final match = rawItems.where((r) => r['id'] == _selected!['id']);
+          _selected = match.isNotEmpty
+              ? match.first
+              : (rawItems.isNotEmpty ? rawItems.first : null);
+        } else {
+          _selected = rawItems.isNotEmpty ? rawItems.first : null;
+        }
         _loading = false;
       });
     } catch (e) {
@@ -80,280 +90,85 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
     }
   }
 
+  List<String> get _agentNames {
+    final set = <String>{};
+    for (final item in _items) {
+      final name = item['bot_name']?.toString().trim();
+      if (name != null && name.isNotEmpty) set.add(name);
+    }
+    return set.toList()..sort();
+  }
+
+  List<Map<String, dynamic>> get _filteredItems {
+    final now = DateTime.now();
+    return _items.where((item) {
+      if (_agentFilter != 'all') {
+        final name = item['bot_name']?.toString().trim() ?? '';
+        if (name != _agentFilter) return false;
+      }
+      if (_dateRangeFilter != 'all') {
+        final startedRaw = item['started_at']?.toString();
+        final dt = startedRaw != null ? DateTime.tryParse(startedRaw) : null;
+        if (dt != null) {
+          final diff = now.difference(dt.toLocal());
+          if (_dateRangeFilter == '24h' && diff.inHours > 24) return false;
+          if (_dateRangeFilter == '7d' && diff.inDays > 7) return false;
+          if (_dateRangeFilter == '30d' && diff.inDays > 30) return false;
+        }
+      }
+      return true;
+    }).toList();
+  }
+
+  void _clearFilters() {
+    _searchCtrl.clear();
+    setState(() {
+      _agentFilter = 'all';
+      _outcomeFilter = 'all';
+      _dateRangeFilter = 'all';
+      _pageIndex = 0;
+    });
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _metrics(),
-        _analyticsBar(),
-        _controls(),
-        Expanded(child: _body()),
-      ],
-    );
-  }
+    final isWide = MediaQuery.of(context).size.width >= 960;
+    final filtered = _filteredItems;
 
-  Widget _metrics() {
-    final total = _summary['total'] ?? 0;
-    final inProgress = _summary['in_progress'] ?? 0;
-    final completed = _summary['completed'] ?? 0;
-    final transferred = _summary['transferred'] ?? 0;
-    final withRecording = _summary['with_recording'] ?? 0;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          VoiceMetric(
-            label: 'WEBHOOK SESSIONS',
-            value: '$total',
-            icon: Icons.webhook_rounded,
-            caption: 'Exotel bot sessions',
-          ),
-          VoiceMetric(
-            label: 'IN PROGRESS',
-            value: '$inProgress',
-            icon: Icons.podcasts_rounded,
-            tone: (inProgress as num) > 0 ? MetricTone.warn : MetricTone.neutral,
-            caption: 'active / turn events',
-          ),
-          VoiceMetric(
-            label: 'COMPLETED',
-            value: '$completed',
-            icon: Icons.check_circle_outline_rounded,
-            tone: MetricTone.good,
-            caption: 'session_end received',
-          ),
-          VoiceMetric(
-            label: 'AGENT TRANSFERS',
-            value: '$transferred',
-            icon: Icons.phone_forwarded_rounded,
-            tone: (transferred as num) > 0 ? MetricTone.warn : MetricTone.neutral,
-            caption: 'pre_agent_transfer',
-          ),
-          VoiceMetric(
-            label: 'WITH RECORDING',
-            value: '$withRecording',
-            icon: Icons.graphic_eq_rounded,
-            tone: MetricTone.good,
-            caption: 'audio linked',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _analyticsBar() {
-    final resolved = (_analytics['resolved_count'] as num?)?.toInt() ?? 0;
-    final unresolved = (_analytics['unresolved_count'] as num?)?.toInt() ?? 0;
-    final breakdown = _analytics['unresolved_breakdown'] is Map
-        ? Map<String, dynamic>.from(_analytics['unresolved_breakdown'] as Map)
-        : <String, dynamic>{};
-    final topIntents = (_analytics['top_intents'] as List? ?? [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-
-    if (resolved == 0 && unresolved == 0 && topIntents.isEmpty) {
-      return const SizedBox.shrink();
+    if (!isWide && _selected != null) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: _detailPane(_selected!, isMobile: true),
+      );
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppTheme.bgCard,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.stroke),
-        ),
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (resolved > 0 || unresolved > 0) ...[
-              Text(
-                'Query Outcomes:',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textMuted,
-                ),
-              ),
-              Chip(
-                visualDensity: VisualDensity.compact,
-                label: Text('Resolved: $resolved',
-                    style: const TextStyle(fontSize: 11)),
-                backgroundColor: AppTheme.accent.withValues(alpha: 0.12),
-              ),
-              Chip(
-                visualDensity: VisualDensity.compact,
-                label: Text('Unresolved: $unresolved',
-                    style: const TextStyle(fontSize: 11)),
-                backgroundColor: AppTheme.warning.withValues(alpha: 0.14),
-              ),
-              ...breakdown.entries.map(
-                (e) => Chip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text('${e.key}: ${e.value}',
-                      style: const TextStyle(fontSize: 11)),
-                ),
-              ),
-            ],
-            if (topIntents.isNotEmpty) ...[
-              Text(
-                'Top Intents:',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textMuted,
-                ),
-              ),
-              ...topIntents.map(
-                (t) => Chip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: const Icon(Icons.label_outline_rounded, size: 14),
-                  label: Text('${t['intent']} (${t['count']})',
-                      style: const TextStyle(fontSize: 11)),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _controls() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 260,
-            child: TextField(
-              controller: _searchCtrl,
-              decoration: InputDecoration(
-                hintText: 'Search session ID, phone, transcript...',
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                isDense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              onSubmitted: (_) => _load(),
+          Expanded(
+            flex: 12,
+            child: _tableCard(filtered),
+          ),
+          if (isWide && _selected != null) ...[
+            const SizedBox(width: 14),
+            Expanded(
+              flex: 8,
+              child: _detailPane(_selected!, isMobile: false),
             ),
-          ),
-          _filterChip('all', 'All'),
-          _filterChip('session_in_progress', 'In Progress'),
-          _filterChip('completed', 'Completed'),
-          _filterChip('pre_agent_transfer', 'Transfers'),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh webhook events',
-            onPressed: _load,
-          ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _filterChip(String value, String label) {
-    final selected = _statusFilter == value;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) {
-        setState(() => _statusFilter = value);
-        _load();
-      },
-    );
-  }
-
-  Widget _body() {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Failed to load webhook data: $_error',
-                  style: const TextStyle(color: AppTheme.error)),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    if (_items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'No Exotel webhook events recorded yet.\nConfigure Exotel Session Start / End webhooks to /api/bot/webhook and /api/bot/session-end.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppTheme.textMuted),
-          ),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      itemCount: _items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) => _interactionCard(_items[index]),
-    );
-  }
-
-  Widget _interactionCard(Map<String, dynamic> item) {
-    final id = (item['id'] as num?)?.toInt() ?? 0;
-    final expanded = _expandedId == id;
-    final status = item['status']?.toString() ?? 'unknown';
-    final caller = item['customer_number']?.toString() ?? 'Unknown caller';
-    final botName = item['bot_name']?.toString() ?? 'Exotel Voicebot';
-    final callSid = item['call_sid']?.toString() ?? '';
-    final interactionId = item['interaction_id']?.toString() ?? '';
-    final duration = item['duration_seconds'];
-    final audioUrl = item['audio_url']?.toString();
-    final transcript = item['transcript_text']?.toString() ?? '';
-    final startedAtRaw = item['started_at']?.toString();
-    final startedAt =
-        startedAtRaw != null ? DateTime.tryParse(startedAtRaw)?.toLocal() : null;
-    final meta = item['metadata'] is Map
-        ? Map<String, dynamic>.from(item['metadata'] as Map)
-        : <String, dynamic>{};
-    final webhookMeta = meta['_webhook_meta'] is Map
-        ? Map<String, dynamic>.from(meta['_webhook_meta'] as Map)
-        : <String, dynamic>{};
-    final events = (meta['_events'] as List? ?? [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-
-    final badgeColor = switch (status) {
-      'completed' || 'session_end' || 'session_ended' => AppTheme.accent,
-      'pre_agent_transfer' => AppTheme.warning,
-      'session_start' || 'session_in_progress' => AppTheme.primary,
-      _ => AppTheme.textMuted,
-    };
+  Widget _tableCard(List<Map<String, dynamic>> filtered) {
+    final total = filtered.length;
+    final start = total == 0 ? 0 : (_pageIndex * _rowsPerPage).clamp(0, total - 1);
+    final end = total == 0 ? 0 : (start + _rowsPerPage).clamp(0, total);
+    final pageRows = total == 0 ? <Map<String, dynamic>>[] : filtered.sublist(start, end);
 
     return Container(
       decoration: BoxDecoration(
@@ -365,265 +180,942 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => setState(() => _expandedId = expanded ? null : id),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: badgeColor.withValues(alpha: 0.12),
-                    child: Icon(Icons.smart_toy_outlined,
-                        size: 18, color: badgeColor),
+          // Top header + search
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Interactions ($total)',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              caller,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: badgeColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                status,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: badgeColor,
-                                ),
-                              ),
-                            ),
-                            if (webhookMeta['trigger_reason'] != null) ...[
-                              const SizedBox(width: 6),
-                              Text(
-                                '(${webhookMeta['trigger_reason']})',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppTheme.textMuted,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            botName,
-                            if (callSid.isNotEmpty) 'SID: $callSid',
-                            if (duration != null) '${duration}s',
-                            if (startedAt != null)
-                              DateFormat('dd MMM, hh:mm a').format(startedAt),
-                          ].join(' • '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ],
+                ),
+                SizedBox(
+                  width: 340,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    decoration: InputDecoration(
+                      hintText: 'Search by Interaction ID or Customer Number',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: AppTheme.stroke),
+                      ),
                     ),
+                    onSubmitted: (_) => _load(),
                   ),
-                  if (audioUrl != null && audioUrl.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Icon(Icons.graphic_eq_rounded,
-                          size: 18, color: AppTheme.accent),
-                    ),
-                  Icon(
-                    expanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    color: AppTheme.textMuted,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          if (expanded) ...[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _metaGrid(
-                    interactionId: interactionId,
-                    callSid: callSid,
-                    webhookMeta: webhookMeta,
-                    meta: meta,
+
+          // Filter bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _dropdownPill(
+                  value: _agentFilter,
+                  items: [
+                    const DropdownMenuItem(value: 'all', child: Text('Agent Name')),
+                    ..._agentNames.map(
+                      (n) => DropdownMenuItem(value: n, child: Text(n)),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _agentFilter = v ?? 'all'),
+                ),
+                _dropdownPill(
+                  value: _outcomeFilter,
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('Outcome')),
+                    DropdownMenuItem(value: 'completed', child: Text('Completed')),
+                    DropdownMenuItem(
+                        value: 'session_in_progress', child: Text('In Progress')),
+                    DropdownMenuItem(
+                        value: 'pre_agent_transfer', child: Text('Transferred')),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _outcomeFilter = v ?? 'all');
+                    _load();
+                  },
+                ),
+                _dropdownPill(
+                  value: _dateRangeFilter,
+                  highlighted: _dateRangeFilter != 'all',
+                  items: const [
+                    DropdownMenuItem(value: '24h', child: Text('Last 24 hours')),
+                    DropdownMenuItem(value: '7d', child: Text('Last 7 days')),
+                    DropdownMenuItem(value: '30d', child: Text('Last 30 days')),
+                    DropdownMenuItem(value: 'all', child: Text('All time')),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _dateRangeFilter = v ?? '7d'),
+                ),
+                TextButton(
+                  onPressed: _clearFilters,
+                  child: const Text(
+                    'Clear all',
+                    style: TextStyle(
+                      color: AppTheme.error,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  if (events.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'Webhook Lifecycle Events',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: events.map((ev) {
-                        final st = ev['session_state']?.toString() ?? 'event';
-                        final tr = ev['trigger_reason']?.toString();
-                        final label = tr != null ? '$st ($tr)' : st;
-                        return Chip(
-                          visualDensity: VisualDensity.compact,
-                          avatar: const Icon(Icons.bolt_rounded, size: 14),
-                          label: Text(label, style: const TextStyle(fontSize: 11)),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                  if (audioUrl != null && audioUrl.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    VoiceAudioPlayer(audioUrl: audioUrl),
-                  ],
-                  if (transcript.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    VoiceTranscriptViewer(transcriptTamil: transcript),
-                  ],
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () {
-                          setState(() {
-                            if (_showRawJsonIds.contains(id)) {
-                              _showRawJsonIds.remove(id);
-                            } else {
-                              _showRawJsonIds.add(id);
-                            }
-                          });
-                        },
-                        icon: const Icon(Icons.data_object_rounded, size: 16),
-                        label: Text(_showRawJsonIds.contains(id)
-                            ? 'Hide Raw Webhook JSON'
-                            : 'View Raw Webhook JSON'),
-                      ),
-                      const Spacer(),
-                      TextButton.icon(
-                        onPressed: () {
-                          final pretty =
-                              const JsonEncoder.withIndent('  ').convert(meta);
-                          Clipboard.setData(ClipboardData(text: pretty));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text('Webhook JSON copied')),
-                          );
-                        },
-                        icon: const Icon(Icons.copy_rounded, size: 16),
-                        label: const Text('Copy JSON'),
-                      ),
-                    ],
-                  ),
-                  if (_showRawJsonIds.contains(id))
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: SelectableText(
-                        const JsonEncoder.withIndent('  ').convert(meta),
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Updated just now',
+                  style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  tooltip: 'Refresh',
+                  onPressed: _load,
+                ),
+              ],
             ),
-          ],
+          ),
+
+          const Divider(height: 1),
+
+          // Table body
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(
+                        child: Text(
+                          'Failed to load interactions: $_error',
+                          style: const TextStyle(color: AppTheme.error),
+                        ),
+                      )
+                    : pageRows.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No interactions match your filters.',
+                              style: TextStyle(color: AppTheme.textMuted),
+                            ),
+                          )
+                        : Scrollbar(
+                            controller: _horizontalScrollCtrl,
+                            thumbVisibility: true,
+                            child: SingleChildScrollView(
+                              controller: _horizontalScrollCtrl,
+                              scrollDirection: Axis.horizontal,
+                              child: SizedBox(
+                                width: 920,
+                                child: ListView.separated(
+                                  itemCount: pageRows.length + 1,
+                                  separatorBuilder: (_, __) =>
+                                      Divider(height: 1, color: AppTheme.stroke),
+                                  itemBuilder: (context, index) {
+                                    if (index == 0) return _tableHeader();
+                                    return _tableRow(pageRows[index - 1]);
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+          ),
+
+          const Divider(height: 1),
+
+          // Pagination footer
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Text(
+                  'Rows per page:',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
+                const SizedBox(width: 8),
+                DropdownButton<int>(
+                  value: _rowsPerPage,
+                  underline: const SizedBox.shrink(),
+                  isDense: true,
+                  items: const [10, 20, 50]
+                      .map((n) => DropdownMenuItem(value: n, child: Text('$n')))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() {
+                        _rowsPerPage = v;
+                        _pageIndex = 0;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(width: 16),
+                Text(
+                  total == 0 ? '0 of 0' : '${start + 1}-$end of $total',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                  onPressed: _pageIndex > 0
+                      ? () => setState(() => _pageIndex--)
+                      : null,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onPressed: end < total
+                      ? () => setState(() => _pageIndex++)
+                      : null,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _metaGrid({
-    required String interactionId,
-    required String callSid,
-    required Map<String, dynamic> webhookMeta,
-    required Map<String, dynamic> meta,
+  Widget _dropdownPill({
+    required String value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+    bool highlighted = false,
   }) {
-    final entries = <MapEntry<String, String>>[
-      if (interactionId.isNotEmpty) MapEntry('Session / Interaction ID', interactionId),
-      if (webhookMeta['conversation_id'] != null)
-        MapEntry('Conversation ID', '${webhookMeta['conversation_id']}'),
-      if (callSid.isNotEmpty) MapEntry('Call SID (external_id)', callSid),
-      if (webhookMeta['landing_number'] != null)
-        MapEntry('Landing Number', '${webhookMeta['landing_number']}'),
-      if (webhookMeta['contact_uri'] != null)
-        MapEntry('Caller (contact_uri)', '${webhookMeta['contact_uri']}'),
-      if (webhookMeta['intent'] != null || meta['service_type'] != null)
-        MapEntry('Detected Intent',
-            '${webhookMeta['intent'] ?? meta['service_type']}'),
-      if (webhookMeta['org_unit_name'] != null)
-        MapEntry('Municipality', '${webhookMeta['org_unit_name']}'),
-      if (webhookMeta['query_status'] != null)
-        MapEntry('Query Status', '${webhookMeta['query_status']}'),
-      if (webhookMeta['unresolved_category'] != null)
-        MapEntry('Unresolved Reason', '${webhookMeta['unresolved_category']}'),
-      if (webhookMeta['open_complaint_id'] != null)
-        MapEntry('Open Ticket on Start', '${webhookMeta['open_complaint_id']}'),
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? AppTheme.primary.withValues(alpha: 0.08)
+            : AppTheme.bgSurface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: highlighted
+              ? AppTheme.primary.withValues(alpha: 0.35)
+              : AppTheme.stroke,
+        ),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: value,
+          isDense: true,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
+            color: highlighted ? AppTheme.primary : AppTheme.textPrimary,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _tableHeader() {
+    const style = TextStyle(fontSize: 12, fontWeight: FontWeight.w700);
+    return Container(
+      color: AppTheme.bgSurface.withValues(alpha: 0.6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: const Row(
+        children: [
+          SizedBox(width: 115, child: Text('Customer Number', style: style)),
+          SizedBox(width: 175, child: Text('Agent Name', style: style)),
+          SizedBox(width: 65, child: Text('Version', style: style)),
+          SizedBox(width: 140, child: Text('Date & Time', style: style)),
+          SizedBox(width: 70, child: Text('Duration', style: style)),
+          SizedBox(width: 135, child: Text('Completion Source', style: style)),
+          SizedBox(width: 120, child: Text('Intents', style: style)),
+          Expanded(child: Text('Interaction ID', style: style)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tableRow(Map<String, dynamic> item) {
+    final isSelected = _selected?['id'] == item['id'];
+    final customer = item['customer_number']?.toString() ?? '—';
+    final botName = item['bot_name']?.toString() ?? 'Coimbatore Helpline Bot';
+    final version = item['bot_version']?.toString() ?? 'v1';
+    final startedRaw = item['started_at']?.toString();
+    final startedAt =
+        startedRaw != null ? DateTime.tryParse(startedRaw)?.toLocal() : null;
+    final dateStr =
+        startedAt != null ? DateFormat('dd MMM yyyy, HH:mm').format(startedAt) : '—';
+    final dur = _formatDuration(item['duration_seconds']);
+    final meta = item['metadata'] is Map
+        ? Map<String, dynamic>.from(item['metadata'] as Map)
+        : <String, dynamic>{};
+    final wm = meta['_webhook_meta'] is Map
+        ? Map<String, dynamic>.from(meta['_webhook_meta'] as Map)
+        : <String, dynamic>{};
+    final completionSource = _completionSourceLabel(item['status']?.toString(), meta);
+    final intent = (wm['intent'] ?? meta['service_type'] ?? '—').toString();
+    final interactionId = item['interaction_id']?.toString() ?? '—';
+
+    return InkWell(
+      onTap: () => setState(() {
+        _selected = item;
+        _showRawJson = false;
+      }),
+      child: Container(
+        color: isSelected
+            ? AppTheme.primary.withValues(alpha: 0.08)
+            : Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 115,
+              child: Text(
+                customer,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            ),
+            SizedBox(
+              width: 175,
+              child: Row(
+                children: [
+                  _botBadge(),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      botName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 65,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppTheme.bgSurface,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppTheme.stroke),
+                  ),
+                  child: Text(
+                    version,
+                    style: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 140,
+              child: Text(
+                dateStr,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            ),
+            SizedBox(
+              width: 70,
+              child: Text(dur, style: const TextStyle(fontSize: 12.5)),
+            ),
+            SizedBox(
+              width: 135,
+              child: Text(
+                completionSource,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            ),
+            SizedBox(
+              width: 120,
+              child: Text(
+                intent.toUpperCase(),
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                interactionId,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSecondary,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _detailPane(Map<String, dynamic> item, {required bool isMobile}) {
+    final interactionId = item['interaction_id']?.toString() ?? '';
+    final audioUrl = item['audio_url']?.toString();
+    final meta = item['metadata'] is Map
+        ? Map<String, dynamic>.from(item['metadata'] as Map)
+        : <String, dynamic>{};
+    final wm = meta['_webhook_meta'] is Map
+        ? Map<String, dynamic>.from(meta['_webhook_meta'] as Map)
+        : <String, dynamic>{};
+    final turns = _parseTurns(item);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.bgCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.stroke),
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Inspector header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Interaction $interactionId',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.copy_rounded, size: 17),
+                  tooltip: 'Copy Interaction ID',
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: interactionId));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Interaction ID copied')),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 19),
+                  tooltip: 'Close',
+                  onPressed: () => setState(() => _selected = null),
+                ),
+              ],
+            ),
+          ),
+
+          // Audio player + Agent/Customer legend
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (audioUrl != null && audioUrl.isNotEmpty)
+                  VoiceAudioPlayer(audioUrl: audioUrl)
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgSurface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.stroke),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.volume_off_rounded,
+                            size: 18, color: AppTheme.textMuted),
+                        const SizedBox(width: 8),
+                        Text(
+                          'No audio recording attached yet',
+                          style: TextStyle(
+                              fontSize: 12.5, color: AppTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _legendDot(AppTheme.primary, 'Agent'),
+                    const SizedBox(width: 14),
+                    _legendDot(AppTheme.textMuted, 'Customer'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          // Transcript | Details segmented tabs
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: AppTheme.bgSurface,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  _tabButton('Transcript', 0),
+                  _tabButton('Details', 1),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+          const Divider(height: 1),
+
+          // Tab content
+          Expanded(
+            child: _detailTabIndex == 0
+                ? _transcriptChatView(turns, item['transcript_text']?.toString() ?? '')
+                : _detailsView(item, meta, wm),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabButton(String label, int index) {
+    final active = _detailTabIndex == index;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _detailTabIndex = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? AppTheme.bgCard : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: active ? AppTheme.softShadow : null,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? AppTheme.primary : AppTheme.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _transcriptChatView(
+      List<_ChatTurn> turns, String fallbackTranscript) {
+    if (turns.isEmpty && fallbackTranscript.trim().isEmpty) {
+      return Center(
+        child: Text(
+          'No transcript recorded for this interaction.',
+          style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 10, 2),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.copy_all_rounded, size: 17),
+                tooltip: 'Copy full transcript',
+                onPressed: () {
+                  final text = turns.isNotEmpty
+                      ? turns
+                          .map((t) => '${t.isAgent ? "Agent" : "Customer"}: ${t.text}')
+                          .join('\n')
+                      : fallbackTranscript;
+                  Clipboard.setData(ClipboardData(text: text));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Transcript copied')),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: turns.isEmpty
+              ? SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+                  child: SelectableText(
+                    fallbackTranscript,
+                    style: const TextStyle(fontSize: 13, height: 1.5),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
+                  itemCount: turns.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, i) => _chatBubble(turns[i]),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _chatBubble(_ChatTurn turn) {
+    final bubbleColor = turn.isAgent
+        ? const Color(0xFFE8ECF8)
+        : const Color(0xFFF3F4F6);
+    final header = turn.timeLabel != null
+        ? '${turn.isAgent ? "Agent" : "Customer"} ${turn.timeLabel}'
+        : (turn.isAgent ? 'Agent' : 'Customer');
+
+    final bubble = Flexible(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: bubbleColor,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              header,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: turn.isAgent ? AppTheme.primary : AppTheme.textMuted,
+              ),
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              turn.text,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (turn.isAgent) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(width: 28),
+          bubble,
+          const SizedBox(width: 8),
+          _botBadge(),
+        ],
+      );
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 12,
+          backgroundColor: AppTheme.primary,
+          child: const Text(
+            'C',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        bubble,
+        const SizedBox(width: 28),
+      ],
+    );
+  }
+
+  Widget _detailsView(
+    Map<String, dynamic> item,
+    Map<String, dynamic> meta,
+    Map<String, dynamic> wm,
+  ) {
+    final events = (meta['_events'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    final rows = <MapEntry<String, String>>[
+      MapEntry('Interaction ID', '${item['interaction_id'] ?? '—'}'),
+      MapEntry('Call SID', '${item['call_sid'] ?? '—'}'),
+      MapEntry('Customer Number', '${item['customer_number'] ?? '—'}'),
+      MapEntry('Agent Name', '${item['bot_name'] ?? '—'}'),
+      MapEntry('Version', '${item['bot_version'] ?? '—'}'),
+      MapEntry('Status', '${item['status'] ?? '—'}'),
+      if (wm['landing_number'] != null)
+        MapEntry('Landing Number', '${wm['landing_number']}'),
+      if (wm['org_unit_name'] != null)
+        MapEntry('Municipality', '${wm['org_unit_name']}'),
+      if (wm['intent'] != null || meta['service_type'] != null)
+        MapEntry('Intent', '${wm['intent'] ?? meta['service_type']}'),
+      if (wm['query_status'] != null)
+        MapEntry('Query Outcome', '${wm['query_status']}'),
+      if (wm['unresolved_category'] != null)
+        MapEntry('Unresolved Reason', '${wm['unresolved_category']}'),
+      if (wm['open_complaint_id'] != null)
+        MapEntry('Open Ticket on Start', '${wm['open_complaint_id']}'),
       if (meta['ward_number'] != null)
         MapEntry('Ward', '${meta['ward_number']}'),
       if (meta['complaint_id'] != null)
         MapEntry('Complaint ID', '${meta['complaint_id']}'),
     ];
 
-    if (entries.isEmpty) return const SizedBox.shrink();
-
-    return Wrap(
-      spacing: 16,
-      runSpacing: 8,
-      children: entries
-          .map(
-            (e) => SizedBox(
-              width: 220,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    e.key,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textMuted,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 14,
+            runSpacing: 10,
+            children: rows
+                .map(
+                  (e) => SizedBox(
+                    width: 190,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.key,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        SelectableText(
+                          e.value,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  SelectableText(
-                    e.value,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+                )
+                .toList(),
+          ),
+          if (events.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Webhook Lifecycle Events',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textMuted,
               ),
             ),
-          )
-          .toList(),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: events.map((ev) {
+                final st = ev['session_state']?.toString() ?? 'event';
+                final tr = ev['trigger_reason']?.toString();
+                return Chip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text(
+                    tr != null ? '$st ($tr)' : st,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: () => setState(() => _showRawJson = !_showRawJson),
+                icon: const Icon(Icons.data_object_rounded, size: 16),
+                label: Text(_showRawJson ? 'Hide Raw JSON' : 'View Raw JSON'),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () {
+                  final pretty =
+                      const JsonEncoder.withIndent('  ').convert(meta);
+                  Clipboard.setData(ClipboardData(text: pretty));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Webhook JSON copied')),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                label: const Text('Copy JSON'),
+              ),
+            ],
+          ),
+          if (_showRawJson)
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: SelectableText(
+                const JsonEncoder.withIndent('  ').convert(meta),
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+              ),
+            ),
+        ],
+      ),
     );
   }
+
+  Widget _botBadge() {
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFB7185),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const Icon(
+        Icons.smart_toy_outlined,
+        size: 13,
+        color: Colors.white,
+      ),
+    );
+  }
+
+  Widget _legendDot(Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+        ),
+      ],
+    );
+  }
+
+  String _formatDuration(dynamic raw) {
+    final sec = (raw as num?)?.toInt();
+    if (sec == null || sec < 0) return '—';
+    final m = sec ~/ 60;
+    final s = sec % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  String _completionSourceLabel(String? status, Map<String, dynamic> meta) {
+    if (meta['completion_source'] != null) {
+      return meta['completion_source'].toString();
+    }
+    return switch (status) {
+      'completed' || 'session_end' || 'session_ended' => 'Completed by User',
+      'pre_agent_transfer' => 'Transferred to Agent',
+      'session_start' || 'session_in_progress' => 'In Progress',
+      _ => '—',
+    };
+  }
+
+  List<_ChatTurn> _parseTurns(Map<String, dynamic> item) {
+    final json = item['transcript_json'];
+    final list = json is List
+        ? json
+        : (json is Map && json['messages'] is List
+            ? json['messages'] as List
+            : (json is Map && json['turns'] is List
+                ? json['turns'] as List
+                : null));
+
+    if (list != null && list.isNotEmpty) {
+      final turns = <_ChatTurn>[];
+      for (final raw in list) {
+        if (raw is Map) {
+          final role = (raw['role'] ?? raw['speaker'] ?? raw['sender'] ?? '')
+              .toString()
+              .toLowerCase();
+          final text = (raw['content'] ??
+                  raw['text'] ??
+                  raw['message'] ??
+                  raw['transcript'] ??
+                  raw['utterance'] ??
+                  '')
+              .toString()
+              .trim();
+          if (text.isEmpty) continue;
+          final isAgent = role.contains('bot') ||
+              role.contains('agent') ||
+              role.contains('assistant') ||
+              raw['is_user'] == false;
+          final ts = raw['timestamp']?.toString() ?? raw['offset']?.toString();
+          turns.add(_ChatTurn(isAgent: isAgent, text: text, timeLabel: ts));
+        } else if (raw is String && raw.trim().isNotEmpty) {
+          turns.add(_ChatTurn(isAgent: false, text: raw.trim()));
+        }
+      }
+      if (turns.isNotEmpty) return turns;
+    }
+
+    final text = item['transcript_text']?.toString() ?? '';
+    if (text.trim().isEmpty) return const [];
+    final parsed = <_ChatTurn>[];
+    for (final line in text.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      final idx = trimmed.indexOf(':');
+      if (idx > 0 && idx < 24) {
+        final speaker = trimmed.substring(0, idx).trim().toLowerCase();
+        final body = trimmed.substring(idx + 1).trim();
+        if (body.isEmpty) continue;
+        final isAgent = speaker.contains('bot') ||
+            speaker.contains('agent') ||
+            speaker.contains('assistant') ||
+            speaker == 'ai';
+        parsed.add(_ChatTurn(isAgent: isAgent, text: body));
+      }
+    }
+    return parsed;
+  }
+}
+
+class _ChatTurn {
+  final bool isAgent;
+  final String text;
+  final String? timeLabel;
+
+  const _ChatTurn({
+    required this.isAgent,
+    required this.text,
+    this.timeLabel,
+  });
 }
