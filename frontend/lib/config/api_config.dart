@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class ApiConfig {
-  static const String _prodBaseUrl = 'https://ivr-system-sengotics.vercel.app';
+  static const String _prodBaseUrl = 'https://makkalkural.sengotics.com';
   static const String _localBaseUrl = 'http://localhost:3000';
 
   /// Override order: `--dart-define=API_BASE_URL=...` → `.env` `API_BASE_URL` → defaults.
