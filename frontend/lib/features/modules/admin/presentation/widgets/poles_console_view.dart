@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:makkal_kural/core/models/pole_model.dart';
 
 class PolesConsoleView extends StatefulWidget {
@@ -52,7 +53,13 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _statusFilter = 'All'; // All, Active, Faulty
+  String _wardFilter = 'All Wards';
+  int _rowsPerPage = 10;
+  int _currentPage = 0;
   int? _selectedPoleId;
+  bool _mapFullWidth = false;
+  double _mapZoom = 1.0;
+  final Set<int> _checkedPoleIds = {};
 
   @override
   void dispose() {
@@ -82,12 +89,26 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
     return (p.complaintsCount - resolved).clamp(0, p.complaintsCount);
   }
 
+  List<String> get _wardOptions {
+    final set = <String>{};
+    for (final p in widget.poles) {
+      if (p.landmarks.isNotEmpty) {
+        set.add(p.landmarks.first);
+      }
+    }
+    final list = set.toList()..sort();
+    return ['All Wards', ...list];
+  }
+
   List<PoleModel> get _filteredPoles {
     final q = _searchQuery.trim().toLowerCase();
     return widget.poles.where((p) {
       final faulty = _isFaulty(p);
       if (_statusFilter == 'Active' && faulty) return false;
       if (_statusFilter == 'Faulty' && !faulty) return false;
+      if (_wardFilter != 'All Wards' && !p.landmarks.contains(_wardFilter)) {
+        return false;
+      }
       if (q.isNotEmpty) {
         final hay = [
           p.poleNumber ?? '',
@@ -113,6 +134,103 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
     return filtered.first;
   }
 
+  void _openQrSheetDialog(List<PoleModel> poles) {
+    if (poles.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('A4 QR Sticker Sheet (${poles.length} Poles)'),
+            IconButton(
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 640,
+          height: 460,
+          child: GridView.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 0.85,
+            ),
+            itemCount: poles.length,
+            itemBuilder: (_, i) {
+              final p = poles[i];
+              final url =
+                  'https://makkalkural.sengotics.com/public/report/${p.id}';
+              return Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _border),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      'MAKKAL KURAL',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        color: _teal,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    QrImageView(
+                      data: url,
+                      size: 92,
+                      backgroundColor: Colors.white,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      p.poleNumber ?? '#${p.id}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: _textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Keypad ${p.keypadId ?? 'N/A'}',
+                      style: const TextStyle(fontSize: 10, color: _textMuted),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              if (widget.onGenerateQr != null) {
+                widget.onGenerateQr!(poles.first);
+              }
+            },
+            icon: const Icon(Icons.tune_rounded, size: 16),
+            label: const Text('Customize Single Sticker'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _teal,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final all = widget.poles;
@@ -130,6 +248,15 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
         all.where((p) => p.latitude != null && p.longitude != null).length;
     final mappedPct =
         totalCount == 0 ? 0 : ((gpsMapped / totalCount) * 100).round();
+
+    final totalFiltered = filtered.length;
+    final totalPages =
+        totalFiltered == 0 ? 1 : ((totalFiltered - 1) ~/ _rowsPerPage) + 1;
+    final safePage = _currentPage.clamp(0, totalPages - 1);
+    final startIdx = safePage * _rowsPerPage;
+    final endIdx = (startIdx + _rowsPerPage).clamp(0, totalFiltered);
+    final pageItems =
+        totalFiltered == 0 ? <PoleModel>[] : filtered.sublist(startIdx, endIdx);
 
     return Container(
       color: _canvas,
@@ -170,12 +297,35 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                   child: CircularProgressIndicator(color: _teal),
                 ),
               )
-            else
+            else if (_mapFullWidth) ...[
+              _buildRightColumn(
+                filtered: filtered,
+                selected: selected,
+              ),
+              const SizedBox(height: 16),
+              _buildRegistryCard(
+                filtered: filtered,
+                pageItems: pageItems,
+                startIdx: startIdx,
+                endIdx: endIdx,
+                totalFiltered: totalFiltered,
+                safePage: safePage,
+                totalPages: totalPages,
+                totalCount: totalCount,
+                selected: selected,
+              ),
+            ] else
               LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 980;
                   final leftCard = _buildRegistryCard(
                     filtered: filtered,
+                    pageItems: pageItems,
+                    startIdx: startIdx,
+                    endIdx: endIdx,
+                    totalFiltered: totalFiltered,
+                    safePage: safePage,
+                    totalPages: totalPages,
                     totalCount: totalCount,
                     selected: selected,
                   );
@@ -210,6 +360,9 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
   }
 
   Widget _buildHeader(int totalCount) {
+    final wards = _wardOptions;
+    final currentWard = wards.contains(_wardFilter) ? _wardFilter : 'All Wards';
+
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -254,10 +407,13 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
           runSpacing: 8,
           children: [
             SizedBox(
-              width: 250,
+              width: 240,
               child: TextField(
                 controller: _searchController,
-                onChanged: (v) => setState(() => _searchQuery = v),
+                onChanged: (v) => setState(() {
+                  _searchQuery = v;
+                  _currentPage = 0;
+                }),
                 style: const TextStyle(fontSize: 13, color: _textPrimary),
                 decoration: InputDecoration(
                   isDense: true,
@@ -290,6 +446,44 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
               ),
             ),
             Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _surface,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: _border),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: currentWard,
+                  icon: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 17,
+                    color: _textMuted,
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _textPrimary,
+                  ),
+                  items: wards
+                      .map((w) => DropdownMenuItem(
+                            value: w,
+                            child: Text(w, overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() {
+                        _wardFilter = v;
+                        _currentPage = 0;
+                      });
+                    }
+                  },
+                ),
+              ),
+            ),
+            Container(
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: _surface,
@@ -301,7 +495,10 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                 children: ['All', 'Active', 'Faulty'].map((f) {
                   final active = _statusFilter == f;
                   return InkWell(
-                    onTap: () => setState(() => _statusFilter = f),
+                    onTap: () => setState(() {
+                      _statusFilter = f;
+                      _currentPage = 0;
+                    }),
                     borderRadius: BorderRadius.circular(7),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -351,27 +548,6 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                       ),
               ),
             ),
-            if (widget.onAddPole != null)
-              ElevatedButton.icon(
-                onPressed: widget.onAddPole,
-                icon: const Icon(Icons.add_rounded, size: 17),
-                label: const Text(
-                  'Add Street Light Pole',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _teal,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                ),
-              ),
           ],
         ),
       ],
@@ -421,7 +597,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
         icon: Icons.qr_code_2_rounded,
         iconColor: _indigo,
         trailing: Text(
-          '$mappedPct% GPS mapped',
+          '$mappedPct% mapped',
           style: const TextStyle(fontSize: 12, color: _textMuted),
         ),
       ),
@@ -508,9 +684,20 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
 
   Widget _buildRegistryCard({
     required List<PoleModel> filtered,
+    required List<PoleModel> pageItems,
+    required int startIdx,
+    required int endIdx,
+    required int totalFiltered,
+    required int safePage,
+    required int totalPages,
     required int totalCount,
     required PoleModel? selected,
   }) {
+    final allPageChecked = pageItems.isNotEmpty &&
+        pageItems.every((p) => _checkedPoleIds.contains(p.id));
+    final selectedPolesForSheet =
+        filtered.where((p) => _checkedPoleIds.contains(p.id)).toList();
+
     return Container(
       decoration: BoxDecoration(
         color: _surface,
@@ -522,39 +709,150 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
               children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Street Light Pole Registry',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: _textPrimary,
-                        ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Street Light Pole Registry',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: _textPrimary,
                       ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Click any pole row to inspect GIS location and linked citizen complaints',
-                        style: TextStyle(fontSize: 12, color: _textMuted),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Click any pole row to inspect GIS location and linked citizen complaints • Showing ${pageItems.length} of $totalCount poles',
+                      style: const TextStyle(fontSize: 12, color: _textMuted),
+                    ),
+                  ],
+                ),
+                if (widget.onAddPole != null)
+                  ElevatedButton.icon(
+                    onPressed: widget.onAddPole,
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: const Text(
+                      'Add Street Light Pole',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ],
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _teal,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  'Showing ${filtered.length} of $totalCount poles',
-                  style: const TextStyle(fontSize: 12, color: _textMuted),
-                ),
               ],
             ),
           ),
+          if (_checkedPoleIds.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: _mintRow,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _teal.withValues(alpha: 0.25)),
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        value: true,
+                        activeColor: _teal,
+                        onChanged: (_) =>
+                            setState(() => _checkedPoleIds.clear()),
+                      ),
+                      Text(
+                        '${selectedPolesForSheet.length} Poles Selected',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: _teal,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: () =>
+                            _openQrSheetDialog(selectedPolesForSheet),
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 16),
+                        label: Text(
+                          'Generate QR Sheet (${selectedPolesForSheet.length})',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _teal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _openQrSheetDialog(selectedPolesForSheet),
+                        icon: const Icon(Icons.print_outlined, size: 15),
+                        label: const Text(
+                          'Print A4 Sheet',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _textPrimary,
+                          backgroundColor: _surface,
+                          side: const BorderSide(color: _border),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           const Divider(height: 1, color: _border),
-          if (filtered.isEmpty)
+          if (pageItems.isEmpty)
             const Padding(
               padding: EdgeInsets.all(40),
               child: Center(
@@ -568,32 +866,59 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 580),
+                constraints: const BoxConstraints(minWidth: 670),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
                       color: _canvas,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
+                        horizontal: 12,
+                        vertical: 8,
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
-                          SizedBox(width: 88, child: _TableHead('POLE #')),
-                          SizedBox(width: 112, child: _TableHead('KEYPAD ID')),
                           SizedBox(
-                            width: 185,
+                            width: 36,
+                            child: Checkbox(
+                              value: allPageChecked,
+                              activeColor: _teal,
+                              onChanged: (v) {
+                                setState(() {
+                                  if (v == true) {
+                                    for (final p in pageItems) {
+                                      _checkedPoleIds.add(p.id);
+                                    }
+                                  } else {
+                                    for (final p in pageItems) {
+                                      _checkedPoleIds.remove(p.id);
+                                    }
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(
+                              width: 82, child: _TableHead('POLE #')),
+                          const SizedBox(
+                              width: 108, child: _TableHead('KEYPAD ID')),
+                          const SizedBox(
+                            width: 168,
                             child: _TableHead('WARD & LANDMARK'),
                           ),
-                          SizedBox(width: 96, child: _TableHead('STATUS')),
-                          SizedBox(width: 100, child: _TableHead('COMPLAINTS')),
+                          const SizedBox(
+                              width: 88, child: _TableHead('STATUS')),
+                          const SizedBox(
+                              width: 96, child: _TableHead('COMPLAINTS')),
+                          const SizedBox(
+                              width: 96, child: _TableHead('ACTIONS')),
                         ],
                       ),
                     ),
                     const Divider(height: 1, color: _border),
-                    ...filtered.map((p) {
+                    ...pageItems.map((p) {
                       final isSelected = selected?.id == p.id;
+                      final isChecked = _checkedPoleIds.contains(p.id);
                       final faulty = _isFaulty(p);
                       final openCount = _openComplaintsCount(p);
                       return InkWell(
@@ -613,13 +938,29 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                             ),
                           ),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 13,
+                            horizontal: 12,
+                            vertical: 11,
                           ),
                           child: Row(
                             children: [
                               SizedBox(
-                                width: 84,
+                                width: 36,
+                                child: Checkbox(
+                                  value: isChecked,
+                                  activeColor: _teal,
+                                  onChanged: (v) {
+                                    setState(() {
+                                      if (v == true) {
+                                        _checkedPoleIds.add(p.id);
+                                      } else {
+                                        _checkedPoleIds.remove(p.id);
+                                      }
+                                    });
+                                  },
+                                ),
+                              ),
+                              SizedBox(
+                                width: 82,
                                 child: Text(
                                   p.poleNumber ?? '#${p.id}',
                                   style: const TextStyle(
@@ -630,7 +971,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                 ),
                               ),
                               SizedBox(
-                                width: 112,
+                                width: 108,
                                 child: Align(
                                   alignment: Alignment.centerLeft,
                                   child: _pill(
@@ -641,7 +982,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                 ),
                               ),
                               SizedBox(
-                                width: 185,
+                                width: 168,
                                 child: Text(
                                   p.landmarks.isNotEmpty
                                       ? p.landmarks.join(', ')
@@ -655,17 +996,17 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                 ),
                               ),
                               SizedBox(
-                                width: 96,
+                                width: 88,
                                 child: Align(
                                   alignment: Alignment.centerLeft,
                                   child: _statusPillWithDot(faulty),
                                 ),
                               ),
                               SizedBox(
-                                width: 100,
+                                width: 96,
                                 child: Text(
                                   openCount > 0
-                                      ? '$openCount Open Complaint'
+                                      ? '$openCount Open'
                                       : '${p.complaintsCount}',
                                   style: TextStyle(
                                     fontSize: 12,
@@ -677,6 +1018,59 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                   ),
                                 ),
                               ),
+                              SizedBox(
+                                width: 96,
+                                child: Row(
+                                  children: [
+                                    if (widget.onGenerateQr != null)
+                                      InkWell(
+                                        onTap: () => widget.onGenerateQr!(p),
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(6),
+                                          decoration: BoxDecoration(
+                                            color: _mintSoft,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: const Icon(
+                                            Icons.qr_code_2_rounded,
+                                            size: 16,
+                                            color: _teal,
+                                          ),
+                                        ),
+                                      ),
+                                    if (widget.onEditPole != null) ...[
+                                      const SizedBox(width: 6),
+                                      InkWell(
+                                        onTap: () => widget.onEditPole!(p),
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _surface,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border:
+                                                Border.all(color: _border),
+                                          ),
+                                          child: const Text(
+                                            'Edit',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: _textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -686,7 +1080,140 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                 ),
               ),
             ),
+          // Pagination footer
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Rows per page:',
+                      style: TextStyle(fontSize: 12, color: _textMuted),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: _border),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<int>(
+                          value: _rowsPerPage,
+                          isDense: true,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: _textPrimary,
+                          ),
+                          items: const [10, 20, 50]
+                              .map(
+                                (n) => DropdownMenuItem(
+                                  value: n,
+                                  child: Text('$n'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _rowsPerPage = v;
+                                _currentPage = 0;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      totalFiltered == 0
+                          ? 'Showing 0 of 0 poles'
+                          : 'Showing ${startIdx + 1}–$endIdx of $totalFiltered poles',
+                      style: const TextStyle(fontSize: 12, color: _textMuted),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _pageButton(
+                      icon: Icons.chevron_left_rounded,
+                      enabled: safePage > 0,
+                      onTap: () => setState(() => _currentPage = safePage - 1),
+                    ),
+                    for (int i = 0; i < totalPages && i < 5; i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: InkWell(
+                          onTap: () => setState(() => _currentPage = i),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: i == safePage ? _teal : _surface,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: i == safePage ? _teal : _border,
+                              ),
+                            ),
+                            child: Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: i == safePage
+                                    ? Colors.white
+                                    : _textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    _pageButton(
+                      icon: Icons.chevron_right_rounded,
+                      enabled: safePage < totalPages - 1,
+                      onTap: () => setState(() => _currentPage = safePage + 1),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _pageButton({
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: _border),
+        ),
+        child: Icon(
+          icon,
+          size: 17,
+          color: enabled ? _textPrimary : _textMuted.withValues(alpha: 0.4),
+        ),
       ),
     );
   }
@@ -713,10 +1240,10 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
+                  const Row(
                     children: [
                       Icon(Icons.map_outlined, size: 17, color: _teal),
                       SizedBox(width: 7),
@@ -730,15 +1257,57 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                       ),
                     ],
                   ),
-                  Text(
-                    'Central Grid',
-                    style: TextStyle(fontSize: 12, color: _textMuted),
+                  Row(
+                    children: [
+                      const Text(
+                        'Central Grid',
+                        style: TextStyle(fontSize: 12, color: _textMuted),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () =>
+                            setState(() => _mapFullWidth = !_mapFullWidth),
+                        borderRadius: BorderRadius.circular(7),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _canvas,
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(color: _border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _mapFullWidth
+                                    ? Icons.close_fullscreen_rounded
+                                    : Icons.open_in_full_rounded,
+                                size: 13,
+                                color: _textSecondary,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _mapFullWidth ? 'Split View' : 'Full Width',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               Container(
-                height: 250,
+                height: _mapFullWidth ? 320 : 255,
                 decoration: BoxDecoration(
                   color: const Color(0xFFF3F6F9),
                   borderRadius: BorderRadius.circular(12),
@@ -749,7 +1318,89 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: CustomPaint(painter: _PoleGridPainter()),
+                        child: Transform.scale(
+                          scale: _mapZoom,
+                          child: CustomPaint(painter: _PoleGridPainter()),
+                        ),
+                      ),
+                      // Legend pill
+                      Positioned(
+                        left: 12,
+                        top: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _surface.withValues(alpha: 0.95),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _border),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.circle, size: 7, color: _teal),
+                              SizedBox(width: 5),
+                              Text(
+                                'Active',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textPrimary,
+                                ),
+                              ),
+                              SizedBox(width: 10),
+                              Icon(Icons.circle, size: 7, color: _red),
+                              SizedBox(width: 5),
+                              Text(
+                                'Faulty',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      // Zoom controls
+                      Positioned(
+                        right: 12,
+                        top: 12,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: _surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _border),
+                          ),
+                          child: Column(
+                            children: [
+                              InkWell(
+                                onTap: () => setState(
+                                  () => _mapZoom =
+                                      (_mapZoom + 0.15).clamp(0.85, 1.5),
+                                ),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(6),
+                                  child: Icon(Icons.add, size: 15),
+                                ),
+                              ),
+                              const Divider(height: 1, color: _border),
+                              InkWell(
+                                onTap: () => setState(
+                                  () => _mapZoom =
+                                      (_mapZoom - 0.15).clamp(0.85, 1.5),
+                                ),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(6),
+                                  child: Icon(Icons.remove, size: 15),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                       for (int i = 0; i < visiblePins.length; i++)
                         _buildMapMarker(visiblePins[i], i, sel?.id),
@@ -781,13 +1432,20 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      'Pole ${sel.poleNumber ?? '#${sel.id}'} • Keypad ${sel.keypadId ?? 'N/A'}',
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: _textPrimary,
-                                      ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'Pole ${sel.poleNumber ?? '#${sel.id}'} • Keypad ${sel.keypadId ?? 'N/A'}',
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: _textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        _statusPillWithDot(selFaulty),
+                                      ],
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
@@ -820,7 +1478,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                           ),
                                         ),
                                         child: const Text(
-                                          'Generate QR',
+                                          'Generate QR Sticker',
                                           style: TextStyle(
                                             fontSize: 11.5,
                                             fontWeight: FontWeight.w700,
@@ -933,7 +1591,8 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                       : '0 linked complaints',
                   valueColor: _openComplaintsCount(sel) > 0 ? _red : null,
                 ),
-                if (widget.onEditPole != null || widget.onDeletePole != null) ...[
+                if (widget.onEditPole != null ||
+                    widget.onDeletePole != null) ...[
                   const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
