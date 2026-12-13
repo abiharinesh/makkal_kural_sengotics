@@ -77,7 +77,6 @@ import 'package:makkal_kural/features/modules/reports/presentation/market_fees_s
 import 'package:makkal_kural/features/modules/contractor/presentation/contractor_list_screen.dart';
 import 'package:makkal_kural/features/modules/inspection/presentation/inspection_list_screen.dart';
 import 'package:makkal_kural/features/modules/search/presentation/universal_search_screen.dart';
-import 'package:makkal_kural/features/modules/citizen_portal/presentation/citizen_portal_screen.dart';
 import 'package:makkal_kural/features/modules/municipality/presentation/municipality_screen.dart';
 
 // Screen Plan Modules
@@ -689,7 +688,13 @@ GoRouter createRouter(AuthBloc authBloc) {
           // Phase 9 — Citizen Portal
           GoRoute(
             path: '/citizen-portal',
-            builder: (context, state) => const CitizenPortalScreen(),
+            builder: (context, state) {
+              final authState = authBloc.state;
+              if (authState is Authenticated && authState.user.role == 'citizen') {
+                return const CitizenDashboardScreen();
+              }
+              return const AnnouncementsSupportScreen();
+            },
           ),
 
           // Phase 11 — Municipality Modules
