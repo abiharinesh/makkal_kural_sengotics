@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:makkal_kural/config/api_config.dart';
 import 'package:makkal_kural/config/app_theme.dart';
 import 'package:makkal_kural/core/api/api_client.dart';
 import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/voice_agent_audio_player.dart';
@@ -451,7 +452,7 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
         startedRaw != null ? DateTime.tryParse(startedRaw)?.toLocal() : null;
     final dateStr =
         startedAt != null ? DateFormat('dd MMM yyyy, HH:mm').format(startedAt) : '—';
-    final dur = _formatDuration(item['duration_seconds']);
+    final dur = _formatDuration(item);
     final meta = item['metadata'] is Map
         ? Map<String, dynamic>.from(item['metadata'] as Map)
         : <String, dynamic>{};
@@ -573,6 +574,11 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
         ? Map<String, dynamic>.from(meta['_webhook_meta'] as Map)
         : <String, dynamic>{};
     final turns = _parseTurns(item);
+    final playbackUrl = (audioUrl != null && audioUrl.isNotEmpty)
+        ? (audioUrl.contains('exotel.com') && interactionId.isNotEmpty
+            ? '${ApiConfig.baseUrl}/api/voice-agent-operations/exotel-audio/${Uri.encodeComponent(interactionId)}'
+            : audioUrl)
+        : null;
 
     return Container(
       decoration: BoxDecoration(
@@ -624,8 +630,8 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (audioUrl != null && audioUrl.isNotEmpty)
-                  VoiceAudioPlayer(audioUrl: audioUrl)
+                if (playbackUrl != null)
+                  VoiceAudioPlayer(audioUrl: playbackUrl)
                 else
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -1027,12 +1033,19 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
     );
   }
 
-  String _formatDuration(dynamic raw) {
-    final sec = (raw as num?)?.toInt();
+  String _formatDuration(Map<String, dynamic> item) {
+    var sec = (item['duration_seconds'] as num?)?.toInt();
+    if (sec == null) {
+      final s = DateTime.tryParse(item['started_at']?.toString() ?? '');
+      final e = DateTime.tryParse(item['ended_at']?.toString() ?? '');
+      if (s != null && e != null) {
+        sec = e.difference(s).inSeconds;
+      }
+    }
     if (sec == null || sec < 0) return '—';
     final m = sec ~/ 60;
-    final s = sec % 60;
-    return '$m:${s.toString().padLeft(2, '0')}';
+    final rem = sec % 60;
+    return '$m:${rem.toString().padLeft(2, '0')}';
   }
 
   String _completionSourceLabel(String? status, Map<String, dynamic> meta) {
@@ -1048,14 +1061,33 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
   }
 
   List<_ChatTurn> _parseTurns(Map<String, dynamic> item) {
+    final sessionStart =
+        DateTime.tryParse(item['started_at']?.toString() ?? '');
     final json = item['transcript_json'];
+    final meta = item['metadata'] is Map ? item['metadata'] as Map : null;
+
+    List<dynamic>? extractEventData(dynamic container) {
+      if (container is Map && container['events'] is List) {
+        final out = <dynamic>[];
+        for (final ev in container['events'] as List) {
+          if (ev is Map && ev['event_data'] is List) {
+            out.addAll(ev['event_data'] as List);
+          }
+        }
+        if (out.isNotEmpty) return out;
+      }
+      return null;
+    }
+
     final list = json is List
         ? json
-        : (json is Map && json['messages'] is List
-            ? json['messages'] as List
-            : (json is Map && json['turns'] is List
-                ? json['turns'] as List
-                : null));
+        : (extractEventData(meta) ??
+            extractEventData(json) ??
+            (json is Map && json['messages'] is List
+                ? json['messages'] as List
+                : (json is Map && json['turns'] is List
+                    ? json['turns'] as List
+                    : null)));
 
     if (list != null && list.isNotEmpty) {
       final turns = <_ChatTurn>[];
@@ -1077,7 +1109,19 @@ class _ExotelWebhookTabState extends State<ExotelWebhookTab> {
               role.contains('agent') ||
               role.contains('assistant') ||
               raw['is_user'] == false;
-          final ts = raw['timestamp']?.toString() ?? raw['offset']?.toString();
+          String? ts =
+              raw['timestamp']?.toString() ?? raw['offset']?.toString();
+          if (ts == null &&
+              sessionStart != null &&
+              raw['start_speech_timestamp'] != null) {
+            final turnDt =
+                DateTime.tryParse(raw['start_speech_timestamp'].toString());
+            if (turnDt != null) {
+              final sec =
+                  turnDt.difference(sessionStart).inSeconds.clamp(0, 36000);
+              ts = '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+            }
+          }
           turns.add(_ChatTurn(isAgent: isAgent, text: text, timeLabel: ts));
         } else if (raw is String && raw.trim().isNotEmpty) {
           turns.add(_ChatTurn(isAgent: false, text: raw.trim()));

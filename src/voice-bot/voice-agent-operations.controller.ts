@@ -1,6 +1,8 @@
-import { Controller, Get, NotFoundException, Param, ParseIntPipe, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, ParseIntPipe, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { ExotelSyncService } from './exotel-sync.service';
 
 /**
  * Endpoints for the AI Voice Agent hub (`/api/voice-agent-operations/*`):
@@ -12,7 +14,21 @@ import { PrismaService } from '../prisma/prisma.service';
 @UseGuards(JwtAuthGuard)
 @Controller('api/voice-agent-operations')
 export class VoiceAgentOperationsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly exotelSync: ExotelSyncService,
+  ) {}
+
+  @Get('exotel-audio/:interactionId')
+  async streamExotelAudio(
+    @Param('interactionId') interactionId: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, contentType } = await this.exotelSync.getAudioForInteraction(interactionId);
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', buffer.length);
+    res.send(buffer);
+  }
 
   private async resolveScopedOrgUnitId(user: any): Promise<number | null> {
     const isSuperAdmin =

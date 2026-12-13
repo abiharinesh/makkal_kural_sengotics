@@ -1,4 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsAppService } from '../whatsapp/whatsapp.service';
 
@@ -34,7 +35,40 @@ export class VoiceBotService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly whatsAppService?: WhatsAppService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  private async fetchExotelCallRecording(callSid: string): Promise<{ recordingUrl: string | null; duration: number | null }> {
+    const apiKey = this.config?.get<string>('EXOTEL_API_KEY', '') || process.env.EXOTEL_API_KEY || '';
+    const apiToken = this.config?.get<string>('EXOTEL_API_TOKEN', '') || process.env.EXOTEL_API_TOKEN || '';
+    const accountSid = this.config?.get<string>('EXOTEL_ACCOUNT_SID', '') || process.env.EXOTEL_ACCOUNT_SID || apiKey;
+    if (!apiKey || !apiToken || !accountSid || !callSid || callSid.startsWith('BOT-')) {
+      return { recordingUrl: null, duration: null };
+    }
+
+    const auth = `Basic ${Buffer.from(`${apiKey}:${apiToken}`).toString('base64')}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(
+        `https://api.in.exotel.com/v1/Accounts/${accountSid}/Calls/${encodeURIComponent(callSid)}.json`,
+        { headers: { Authorization: auth, Accept: 'application/json' }, signal: controller.signal },
+      );
+      if (!res.ok) return { recordingUrl: null, duration: null };
+      const json: any = await res.json();
+      const call = json?.Call ?? json?.call ?? {};
+      const recordingUrl = call.RecordingUrl || call.recording_url || null;
+      const duration = call.Duration != null ? Number(call.Duration) : null;
+      return {
+        recordingUrl: typeof recordingUrl === 'string' && recordingUrl.startsWith('http') ? recordingUrl : null,
+        duration: Number.isFinite(duration) ? duration : null,
+      };
+    } catch {
+      return { recordingUrl: null, duration: null };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
   private normalizeServiceType(rawService = '', rawDesc = ''): string {
     const combinedText = `${rawService.toLowerCase()} ${rawDesc.toLowerCase()}`;
@@ -743,6 +777,21 @@ export class VoiceBotService {
         if (!obj) return '';
         if (typeof obj === 'string') return obj;
 
+        if (Array.isArray(obj.events)) {
+          const allTurns: any[] = [];
+          for (const ev of obj.events) {
+            if (ev && Array.isArray(ev.event_data)) {
+              allTurns.push(...ev.event_data);
+            }
+          }
+          if (allTurns.length > 0) {
+            const nonEmpty = allTurns.filter(
+              (t) => String(t?.content || t?.text || t?.message || '').trim().length > 0,
+            );
+            if (nonEmpty.length > 0) return formatTurns(nonEmpty);
+          }
+        }
+
         const candidates = [
           obj.conversation_transcript,
           obj.transcripts,
@@ -813,7 +862,7 @@ export class VoiceBotService {
         payload.id ||
         `BOT-${Date.now()}`;
 
-      const recordingUrl = findRecordingUrl(payload);
+      let recordingUrl = findRecordingUrl(payload);
       const rawTranscript = extractTranscript(payload);
       const summaryParts = [
         'session_state',
@@ -954,6 +1003,40 @@ export class VoiceBotService {
         },
       };
 
+      const startedAtDate =
+        payload.start_time || payload.started_at
+          ? new Date(payload.start_time || payload.started_at)
+          : new Date();
+      const endedAtDate = isFinalEvent
+        ? payload.end_time || payload.ended_at
+          ? new Date(payload.end_time || payload.ended_at)
+          : new Date()
+        : null;
+      let computedDuration: number | null =
+        payload.duration_seconds != null
+          ? Number(payload.duration_seconds)
+          : payload.duration != null
+            ? Number(payload.duration)
+            : endedAtDate
+              ? Math.max(0, Math.round((endedAtDate.getTime() - startedAtDate.getTime()) / 1000))
+              : null;
+
+      if (isFinalEvent && !recordingUrl) {
+        const fetched = await this.fetchExotelCallRecording(String(callSid));
+        if (fetched.recordingUrl) recordingUrl = fetched.recordingUrl;
+        if (computedDuration == null && fetched.duration != null) {
+          computedDuration = fetched.duration;
+        }
+      }
+
+      const eventTurns = Array.isArray(payload.events)
+        ? payload.events.flatMap((ev: any) => (Array.isArray(ev?.event_data) ? ev.event_data : []))
+        : null;
+      const transcriptJsonPayload =
+        eventTurns && eventTurns.length > 0
+          ? eventTurns
+          : payload.conversation_transcript || payload.messages || payload;
+
       if (interactionId) {
         const existingInteraction = await this.prisma.exotelInteraction
           .findUnique({
@@ -992,15 +1075,11 @@ export class VoiceBotService {
               customer_number: callerPhone ? String(callerPhone) : null,
               bot_name: payload.bot_name || null,
               bot_version: payload.bot_version || payload.version || null,
-              started_at: payload.start_time || payload.started_at ? new Date(payload.start_time || payload.started_at) : new Date(),
-              ended_at: isFinalEvent
-                ? payload.end_time || payload.ended_at
-                  ? new Date(payload.end_time || payload.ended_at)
-                  : new Date()
-                : null,
-              duration_seconds: payload.duration_seconds || payload.duration || null,
+              started_at: startedAtDate,
+              ended_at: endedAtDate,
+              duration_seconds: computedDuration,
               audio_url: recordingUrl,
-              transcript_json: payload.conversation_transcript || payload.messages || payload,
+              transcript_json: transcriptJsonPayload,
               transcript_text: transcriptText || null,
               status: webhookStatus,
               metadata: metadataWithEvents,
@@ -1008,14 +1087,10 @@ export class VoiceBotService {
             update: {
               call_sid: String(callSid),
               customer_number: callerPhone ? String(callerPhone) : undefined,
-              ended_at: isFinalEvent
-                ? payload.end_time || payload.ended_at
-                  ? new Date(payload.end_time || payload.ended_at)
-                  : new Date()
-                : undefined,
-              duration_seconds: payload.duration_seconds || payload.duration || undefined,
+              ended_at: endedAtDate ?? undefined,
+              duration_seconds: computedDuration ?? undefined,
               audio_url: recordingUrl || undefined,
-              transcript_json: payload.conversation_transcript || payload.messages || undefined,
+              transcript_json: transcriptJsonPayload || undefined,
               transcript_text: rawTranscript || (isFinalEvent ? transcriptText : undefined),
               status: webhookStatus,
               metadata: metadataWithEvents,
