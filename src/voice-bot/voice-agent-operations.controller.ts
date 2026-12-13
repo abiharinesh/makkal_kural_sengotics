@@ -27,6 +27,8 @@ export class VoiceAgentOperationsController {
     const { buffer, contentType } = await this.exotelSync.getAudioForInteraction(interactionId);
     res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Length', buffer.length);
+    res.setHeader('Accept-Ranges', 'none');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
     res.send(buffer);
   }
 

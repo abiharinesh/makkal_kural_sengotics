@@ -62,6 +62,13 @@ class _VoiceAudioPlayerState extends State<VoiceAudioPlayer> {
       final tokenQuery =
           token != null && token.isNotEmpty ? '?token=$token' : '';
       url = '$base/api/voice-agent-operations/audio-proxy/${widget.voiceCallId}$tokenQuery';
+    } else if (url.contains('/api/voice-agent-operations/') &&
+        !url.contains('token=')) {
+      final token = await SecureStorageService.getToken();
+      if (token != null && token.isNotEmpty) {
+        final sep = url.contains('?') ? '&' : '?';
+        url = '$url${sep}token=$token';
+      }
     }
 
     if (!mounted) return;
