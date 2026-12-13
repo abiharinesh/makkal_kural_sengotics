@@ -1,6 +1,7 @@
 {
     "version": 2,
     "buildCommand": "npm run vercel-build",
+    "ignoreCommand": "git diff --quiet HEAD^ HEAD -- src/ api/ prisma/ package.json vercel.json .vercelignore",
     "headers": [
         {
             "source": "/(.*)",
