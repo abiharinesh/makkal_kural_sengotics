@@ -47,27 +47,32 @@ export class VoiceBotService {
     }
 
     const auth = `Basic ${Buffer.from(`${apiKey}:${apiToken}`).toString('base64')}`;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    try {
-      const res = await fetch(
-        `https://api.in.exotel.com/v1/Accounts/${accountSid}/Calls/${encodeURIComponent(callSid)}.json`,
-        { headers: { Authorization: auth, Accept: 'application/json' }, signal: controller.signal },
-      );
-      if (!res.ok) return { recordingUrl: null, duration: null };
-      const json: any = await res.json();
-      const call = json?.Call ?? json?.call ?? {};
-      const recordingUrl = call.RecordingUrl || call.recording_url || null;
-      const duration = call.Duration != null ? Number(call.Duration) : null;
-      return {
-        recordingUrl: typeof recordingUrl === 'string' && recordingUrl.startsWith('http') ? recordingUrl : null,
-        duration: Number.isFinite(duration) ? duration : null,
-      };
-    } catch {
-      return { recordingUrl: null, duration: null };
-    } finally {
-      clearTimeout(timeout);
+    for (const host of ['api.exotel.com', 'api.in.exotel.com']) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(
+          `https://${host}/v1/Accounts/${accountSid}/Calls/${encodeURIComponent(callSid)}.json`,
+          { headers: { Authorization: auth, Accept: 'application/json' }, signal: controller.signal },
+        );
+        if (!res.ok) continue;
+        const json: any = await res.json();
+        const call = json?.Call ?? json?.call ?? {};
+        const recordingUrl = call.RecordingUrl || call.recording_url || null;
+        const duration = call.Duration != null ? Number(call.Duration) : null;
+        if (recordingUrl || duration != null) {
+          return {
+            recordingUrl: typeof recordingUrl === 'string' && recordingUrl.startsWith('http') ? recordingUrl : null,
+            duration: Number.isFinite(duration) ? duration : null,
+          };
+        }
+      } catch {
+        // try next host
+      } finally {
+        clearTimeout(timeout);
+      }
     }
+    return { recordingUrl: null, duration: null };
   }
 
   private normalizeServiceType(rawService = '', rawDesc = ''): string {
@@ -1241,6 +1246,43 @@ export class VoiceBotService {
         where: { ...baseWhere, audio_url: { not: null } },
       }),
     ]);
+
+    const missingAudio = items
+      .filter(
+        (it) =>
+          !it.audio_url &&
+          it.call_sid &&
+          !it.call_sid.startsWith('BOT-') &&
+          ['completed', 'session_end', 'session_ended', 'pre_agent_transfer'].includes(
+            String(it.status || ''),
+          ),
+      )
+      .slice(0, 5);
+
+    if (missingAudio.length > 0) {
+      await Promise.all(
+        missingAudio.map(async (it) => {
+          const fetched = await this.fetchExotelCallRecording(it.call_sid!);
+          if (fetched.recordingUrl || (it.duration_seconds == null && fetched.duration != null)) {
+            await this.prisma.exotelInteraction
+              .update({
+                where: { id: it.id },
+                data: {
+                  ...(fetched.recordingUrl ? { audio_url: fetched.recordingUrl } : {}),
+                  ...(it.duration_seconds == null && fetched.duration != null
+                    ? { duration_seconds: fetched.duration }
+                    : {}),
+                },
+              })
+              .catch(() => null);
+            if (fetched.recordingUrl) it.audio_url = fetched.recordingUrl;
+            if (it.duration_seconds == null && fetched.duration != null) {
+              it.duration_seconds = fetched.duration;
+            }
+          }
+        }),
+      );
+    }
 
     let resolvedCount = 0;
     let unresolvedCount = 0;
