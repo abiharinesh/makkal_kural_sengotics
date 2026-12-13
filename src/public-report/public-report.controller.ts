@@ -85,7 +85,14 @@ export class PublicReportController {
   /** Admin: get the QR URL for a specific pole ID. */
   @Get('qr/:poleId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('panchayat_admin', 'super_admin')
+  @Roles(
+    'panchayat_admin',
+    'super_admin',
+    'municipal_commissioner',
+    'executive_officer',
+    'corporation_admin',
+    'i3c_staff',
+  )
   getQrUrl(@Param('poleId') poleId: string) {
     return this.service.getQrUrl(+poleId);
   }

@@ -21,7 +21,7 @@ class _QrCustomizerScreenState extends State<QrCustomizerScreen> {
   final ApiClient _api = ApiClient.instance;
 
   // Customization variables
-  String _headerText = 'OORAATCHI LOCAL BODY';
+  String _headerText = 'MAKKAL KURAL LOCAL BODY';
   String _subtextEn = 'Scan to report street light fault';
   String _subtextTa = 'பழுதுபார்க்க ஸ்கேன் செய்யவும்';
   String _footerText = 'Helpline: 1800-425-1234';
