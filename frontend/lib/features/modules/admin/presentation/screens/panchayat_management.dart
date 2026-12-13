@@ -430,7 +430,7 @@ class _PanchayatManagementState extends State<PanchayatManagement> {
     final districtC = TextEditingController(
         text: isEdit ? (existing.district ?? '') : '');
     final ivrC = TextEditingController(
-        text: isEdit ? (existing.ivrNumber ?? '') : '');
+        text: isEdit ? (existing.voiceAgentNumber ?? '') : '');
     final contactPhoneC =
         TextEditingController(text: isEdit ? (existing.contactPhone ?? '') : '');
     final contactEmailC =
@@ -1106,7 +1106,7 @@ class _PanchayatManagementState extends State<PanchayatManagement> {
                         'name': nameC.text.trim(),
                       };
                       if (ivrC.text.isNotEmpty) {
-                        branchData['ivr_number'] = ivrC.text.trim();
+                        branchData['voice_agent_number'] = ivrC.text.trim();
                       }
                       if (contactPhoneC.text.isNotEmpty) {
                         branchData['contact_phone'] = contactPhoneC.text.trim();
@@ -1148,7 +1148,7 @@ class _PanchayatManagementState extends State<PanchayatManagement> {
                         data['district'] = districtC.text.trim();
                       }
                       if (ivrC.text.isNotEmpty) {
-                        data['ivr_number'] = ivrC.text.trim();
+                        data['voice_agent_number'] = ivrC.text.trim();
                       }
                       if (contactPhoneC.text.isNotEmpty) {
                         data['contact_phone'] = contactPhoneC.text.trim();
@@ -1404,10 +1404,10 @@ class _BranchCard extends StatelessWidget {
                   if (p.branchCode != null && p.branchCode.isNotEmpty)
                     _MiniChip(
                         icon: Icons.qr_code_rounded, label: p.branchCode),
-                  if (p.ivrNumber != null && p.ivrNumber.isNotEmpty)
+                  if (p.voiceAgentNumber != null && p.voiceAgentNumber!.isNotEmpty)
                     _MiniChip(
                         icon: Icons.phone_in_talk_rounded,
-                        label: p.ivrNumber),
+                        label: p.voiceAgentNumber),
                 ],
               ),
             ],
@@ -1539,7 +1539,7 @@ class _BranchDetailsTab extends StatelessWidget {
       _DetailRow(
           icon: Icons.phone_in_talk_rounded,
           label: 'AI Voice Agent Hotline',
-          value: p.ivrNumber ?? '—'),
+          value: p.voiceAgentNumber ?? '—'),
       _DetailRow(
           icon: Icons.electrical_services_rounded,
           label: 'Poles',

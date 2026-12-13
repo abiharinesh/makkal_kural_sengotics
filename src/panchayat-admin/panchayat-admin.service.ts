@@ -145,7 +145,7 @@ export class PanchayatAdminService extends OrgScopedService {
       contact_phone?: string;
       contact_email?: string;
       address?: string;
-      ivr_number?: string;
+      voice_agent_number?: string;
       district?: string;
       taluk?: string;
       branch_code?: string;
@@ -194,7 +194,7 @@ export class PanchayatAdminService extends OrgScopedService {
       if (data.contact_phone !== undefined) panchayatUpdate.contact_phone = data.contact_phone || null;
       if (data.contact_email !== undefined) panchayatUpdate.contact_email = data.contact_email || null;
       if (data.address !== undefined) panchayatUpdate.address = data.address || null;
-      if (data.ivr_number !== undefined) panchayatUpdate.ivr_number = data.ivr_number || null;
+      if (data.voice_agent_number !== undefined) panchayatUpdate.voice_agent_number = data.voice_agent_number || null;
       if (data.district !== undefined) panchayatUpdate.district = data.district || null;
       if (data.taluk !== undefined) panchayatUpdate.taluk = data.taluk || null;
       if (data.branch_code !== undefined) panchayatUpdate.branch_code = data.branch_code || null;
@@ -230,7 +230,7 @@ export class PanchayatAdminService extends OrgScopedService {
         address: true,
         contact_phone: true,
         contact_email: true,
-        ivr_number: true,
+        voice_agent_number: true,
         ward_count: true,
         logo_url: true,
         secondary_logo_url: true,

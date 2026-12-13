@@ -68,7 +68,7 @@ class UserModel extends Equatable {
   final String? address;
   final String? contactPhone;
   final String? contactEmail;
-  final String? ivrNumber;
+  final String? voiceAgentNumber;
   final String? employeeCode;
   final String? cadre;
   final String? designation;
@@ -116,7 +116,7 @@ class UserModel extends Equatable {
     this.address,
     this.contactPhone,
     this.contactEmail,
-    this.ivrNumber,
+    this.voiceAgentNumber,
     this.employeeCode,
     this.cadre,
     this.designation,
@@ -163,7 +163,7 @@ class UserModel extends Equatable {
       address: address,
       contactPhone: contactPhone,
       contactEmail: contactEmail,
-      ivrNumber: ivrNumber,
+      voiceAgentNumber: voiceAgentNumber,
       employeeCode: employeeCode,
       cadre: cadre,
       designation: designation,
@@ -218,7 +218,7 @@ class UserModel extends Equatable {
       address: panchayat?['address'] as String?,
       contactPhone: panchayat?['contact_phone'] as String?,
       contactEmail: panchayat?['contact_email'] as String?,
-      ivrNumber: panchayat?['ivr_number'] as String?,
+      voiceAgentNumber: (panchayat?['voice_agent_number'] ?? panchayat?['ivr_number']) as String?,
       employeeCode: employee?['employee_code'] as String?,
       cadre: employee?['cadre'] as String?,
       designation: employee?['designation'] as String?,
@@ -374,7 +374,7 @@ class UserModel extends Equatable {
         'address': address,
         'contact_phone': contactPhone,
         'contact_email': contactEmail,
-        'ivr_number': ivrNumber,
+        'voice_agent_number': voiceAgentNumber,
       },
     };
   }
@@ -399,7 +399,7 @@ class UserModel extends Equatable {
         address,
         contactPhone,
         contactEmail,
-        ivrNumber,
+        voiceAgentNumber,
         employeeCode,
         cadre,
         designation,

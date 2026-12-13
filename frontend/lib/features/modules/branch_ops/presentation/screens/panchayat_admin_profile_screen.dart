@@ -39,7 +39,7 @@ class _PanchayatAdminProfileScreenState extends State<PanchayatAdminProfileScree
   String _district = '';
   String _taluk = '';
   String _address = '';
-  String _ivrNumber = '';
+  String _voiceAgentNumber = '';
   String _logoUrl = '';
   String _contactPhone = '';
   String _contactEmail = '';
@@ -91,7 +91,7 @@ class _PanchayatAdminProfileScreenState extends State<PanchayatAdminProfileScree
             (roleStr == 'tenant_admin' ? 'Coimbatore' : '');
         _taluk = panchayat?['taluk']?.toString() ?? '';
         _address = panchayat?['address']?.toString() ?? '';
-        _ivrNumber = panchayat?['ivr_number']?.toString() ?? '';
+        _voiceAgentNumber = (panchayat?['voice_agent_number'] ?? panchayat?['ivr_number'])?.toString() ?? '';
         _logoUrl = panchayat?['logo_url']?.toString() ?? '';
         _contactPhone = panchayat?['contact_phone']?.toString() ?? '';
         _contactEmail = panchayat?['contact_email']?.toString() ?? '';
@@ -139,7 +139,7 @@ class _PanchayatAdminProfileScreenState extends State<PanchayatAdminProfileScree
     final districtC = TextEditingController(text: _district);
     final talukC = TextEditingController(text: _taluk);
     final addressC = TextEditingController(text: _address);
-    final ivrNumberC = TextEditingController(text: _ivrNumber);
+    final voiceNumberC = TextEditingController(text: _voiceAgentNumber);
     final contactPhoneC = TextEditingController(text: _contactPhone);
     final contactEmailC = TextEditingController(text: _contactEmail);
 
@@ -380,7 +380,7 @@ class _PanchayatAdminProfileScreenState extends State<PanchayatAdminProfileScree
                                   ),
                                   const SizedBox(height: 12),
                                   TextFormField(
-                                    controller: ivrNumberC,
+                                    controller: voiceNumberC,
                                     decoration: const InputDecoration(
                                       labelText: 'AI Voice Agent Helpline Number',
                                       prefixIcon:
@@ -431,7 +431,7 @@ class _PanchayatAdminProfileScreenState extends State<PanchayatAdminProfileScree
                               'address': addressC.text.trim(),
                               'contact_phone': contactPhoneC.text.trim(),
                               'contact_email': contactEmailC.text.trim(),
-                              'ivr_number': ivrNumberC.text.trim(),
+                              'voice_agent_number': voiceNumberC.text.trim(),
                             });
 
                             if (mounted) {
@@ -713,7 +713,7 @@ class _PanchayatAdminProfileScreenState extends State<PanchayatAdminProfileScree
                   if (_branchCode.isNotEmpty) ('Branch Code', _branchCode, Icons.tag_rounded),
                   if (_district.isNotEmpty) ('District & State', '$_district, Tamil Nadu', Icons.map_outlined),
                   if (_taluk.isNotEmpty) ('Taluk / Block', _taluk, Icons.place_outlined),
-                  if (_ivrNumber.isNotEmpty) ('AI Voice Agent Line', _ivrNumber, Icons.call_rounded),
+                  if (_voiceAgentNumber.isNotEmpty) ('AI Voice Agent Line', _voiceAgentNumber, Icons.call_rounded),
                   if (_contactPhone.isNotEmpty) ('Office Phone', _contactPhone, Icons.support_agent_rounded),
                 ],
               );

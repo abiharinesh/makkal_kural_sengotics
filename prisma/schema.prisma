@@ -56,7 +56,7 @@ model OrgUnit {
   boundary                   Unsupported("geometry(Polygon, 4326)")?
   center_lat                 Float?
   center_lng                 Float?
-  ivr_number                 String?                                 @unique
+  voice_agent_number         String?                                 @unique
   document_template_settings Json?
 
   // ── Multi-tenant ──
@@ -3325,12 +3325,12 @@ model ExotelBotAssignment {
 }
 
 /// Full Exotel interaction data synced from the Exotel dashboard.
-/// Supplements VoiceCall/IvrCall with the complete Exotel view.
+/// Supplements VoiceCall with the complete Exotel view.
 model ExotelInteraction {
   id               Int       @id @default(autoincrement())
   interaction_id   String    @unique  // Exotel interaction UUID
   bot_id           String?            // Exotel bot ID
-  call_sid         String?            // Links to VoiceCall/IvrCall
+  call_sid         String?            // Links to VoiceCall
   customer_number  String?
   bot_name         String?
   bot_version      String?

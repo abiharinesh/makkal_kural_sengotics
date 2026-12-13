@@ -98,7 +98,7 @@ export class PanchayatAdminController {
       contact_phone?: string;
       contact_email?: string;
       address?: string;
-      ivr_number?: string;
+      voice_agent_number?: string;
       district?: string;
       taluk?: string;
       branch_code?: string;

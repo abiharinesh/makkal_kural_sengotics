@@ -61,7 +61,7 @@ class _IvrAudioPlayerState extends State<IvrAudioPlayer> {
       final base = ApiConfig.baseUrl;
       final tokenQuery =
           token != null && token.isNotEmpty ? '?token=$token' : '';
-      url = '$base/api/ivr-operations/audio-proxy/${widget.voiceCallId}$tokenQuery';
+      url = '$base/api/voice-agent-operations/audio-proxy/${widget.voiceCallId}$tokenQuery';
     }
 
     if (!mounted) return;

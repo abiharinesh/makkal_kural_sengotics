@@ -65,7 +65,7 @@ export class VoiceBotService {
   private async resolveOrgUnitForBot(data: {
     org_unit_id?: number | string;
     branch_code?: string;
-    ivr_number?: string;
+    voice_agent_number?: string;
     call_to?: string;
     landing_number?: string;
     bot_id?: string;
@@ -88,15 +88,15 @@ export class VoiceBotService {
       if (unit) return unit;
     }
 
-    const ivrTarget = (data.ivr_number || data.call_to || data.landing_number || '').trim();
-    if (ivrTarget) {
+    const targetNumber = (data.voice_agent_number || data.call_to || data.landing_number || '').trim();
+    if (targetNumber) {
       const unit = await this.prisma.orgUnit.findFirst({
-        where: { ivr_number: ivrTarget, is_active: true, is_deleted: false },
+        where: { voice_agent_number: targetNumber, is_active: true, is_deleted: false },
       });
       if (unit) return unit;
 
       const phone = await this.prisma.exotelPhoneNumber.findFirst({
-        where: { phone_number: ivrTarget, is_active: true },
+        where: { phone_number: targetNumber, is_active: true },
       });
       if (phone?.assigned_org_id) {
         const assignedUnit = await this.prisma.orgUnit.findFirst({
@@ -193,7 +193,7 @@ export class VoiceBotService {
     issue_description?: string;
     caller_phone?: string;
     call_to?: string;
-    ivr_number?: string;
+    voice_agent_number?: string;
     branch_code?: string;
     org_unit_id?: number | string;
   }): Promise<{

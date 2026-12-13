@@ -200,14 +200,14 @@ export class PublicReportService {
         message: 'No phone number linked to your account.',
       };
     }
-    return this.syncIvrHistory(user.phone_e164);
+    return this.syncVoiceHistory(user.phone_e164);
   }
 
   /**
    * Given a registered citizen's phone number, find all IVR voice calls
    * and linked complaints that match their caller ID.
    */
-  async syncIvrHistory(phoneE164: string) {
+  async syncVoiceHistory(phoneE164: string) {
     if (!phoneE164 || !phoneE164.startsWith('+')) {
       throw new BadRequestException('Phone number must be in E.164 format');
     }

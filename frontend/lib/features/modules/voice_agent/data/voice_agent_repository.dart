@@ -201,7 +201,7 @@ class IvrOperationsRepository {
 
   IvrOperationsRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
 
-  static const String _base = '/api/ivr-operations';
+  static const String _base = '/api/voice-agent-operations';
 
   Future<IvrSummary> summary({bool forceRefresh = true}) async {
     final data = await _api.get('$_base/summary', forceRefresh: forceRefresh);

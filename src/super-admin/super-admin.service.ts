@@ -70,7 +70,7 @@ export class SuperAdminService {
 
   async createPanchayat(data: {
     name: string;
-    ivr_number?: string;
+    voice_agent_number?: string;
     center_lat?: number;
     center_lng?: number;
     tenant_id?: string;
@@ -107,7 +107,7 @@ export class SuperAdminService {
     const branch = await this.prisma.orgUnit.create({
       data: {
         name: data.name,
-        ivr_number: data.ivr_number ?? null,
+        voice_agent_number: data.voice_agent_number ?? null,
         center_lat: data.center_lat ?? null,
         center_lng: data.center_lng ?? null,
         tenant_id: data.tenant_id ?? 'default',
@@ -162,7 +162,7 @@ export class SuperAdminService {
     address?: string;
     contact_phone?: string;
     contact_email?: string;
-    ivr_number?: string;
+    voice_agent_number?: string;
     software_name_ta?: string;
     software_name_en?: string;
     software_tagline_ta?: string;
@@ -185,7 +185,7 @@ export class SuperAdminService {
       address: data.address,
       contact_phone: data.contact_phone,
       contact_email: data.contact_email,
-      ivr_number: data.ivr_number,
+      voice_agent_number: data.voice_agent_number,
       software_name_ta: data.software_name_ta,
       software_name_en: data.software_name_en,
       software_tagline_ta: data.software_tagline_ta,
@@ -1120,7 +1120,7 @@ export class SuperAdminService {
   }
 
   /** AI Voice Agent dashboard summary counters for the super admin. */
-  async getIvrSummary() {
+  async getVoiceAgentSummary() {
     const since = new Date(Date.now() - 30 * 86400000);
 
     const [totalCalls, recentCalls, withTicket, failed, transcribed, avgConf] =

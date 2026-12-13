@@ -55,7 +55,7 @@ export class VoiceBotController {
       issue_description?: string;
       caller_phone?: string;
       call_to?: string;
-      ivr_number?: string;
+      voice_agent_number?: string;
       branch_code?: string;
       org_unit_id?: number | string;
     },
@@ -85,7 +85,7 @@ export class VoiceBotController {
       issue_description?: string;
       caller_phone?: string;
       call_to?: string;
-      ivr_number?: string;
+      voice_agent_number?: string;
       branch_code?: string;
       org_unit_id?: number | string;
     },

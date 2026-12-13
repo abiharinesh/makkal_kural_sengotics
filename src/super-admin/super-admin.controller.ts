@@ -88,7 +88,7 @@ export class SuperAdminController {
     @Body()
     body: {
       name: string;
-      ivr_number?: string;
+      voice_agent_number?: string;
       center_lat?: number;
       center_lng?: number;
       tenant_id?: string;
@@ -417,9 +417,9 @@ export class SuperAdminController {
     });
   }
 
-  @Get('ivr-summary')
-  getIvrSummary() {
-    return this.superAdminService.getIvrSummary();
+  @Get('voice-agent-summary')
+  getVoiceAgentSummary() {
+    return this.superAdminService.getVoiceAgentSummary();
   }
 
   // ── Stats ──────────────────────────────────────────────────────────────

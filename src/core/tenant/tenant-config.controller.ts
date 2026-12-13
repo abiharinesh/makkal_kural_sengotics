@@ -30,7 +30,7 @@ export class TenantConfigController {
         primary_color: true,
         secondary_color: true,
         welcome_audio_url: true,
-        ivr_number: true,
+        voice_agent_number: true,
         contact_phone: true,
         contact_email: true,
       },
@@ -43,10 +43,10 @@ export class TenantConfigController {
     return branch;
   }
 
-  @Get('branding/by-phone/:ivrNumber')
-  async getTenantBrandingByPhone(@Param('ivrNumber') ivrNumber: string) {
+  @Get('branding/by-phone/:phoneNumber')
+  async getTenantBrandingByPhone(@Param('phoneNumber') phoneNumber: string) {
     const branch = await this.prisma.orgUnit.findFirst({
-      where: { ivr_number: ivrNumber },
+      where: { voice_agent_number: phoneNumber },
       select: {
         id: true,
         name: true,

@@ -3,14 +3,14 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
- * Endpoints for the AI Voice Agent hub (`/api/ivr-operations/*`):
- * - `GET /api/ivr-operations/summary`
- * - `GET /api/ivr-operations/voice-calls`
- * - `GET /api/ivr-operations/voice-calls/:id`
- * - `GET /api/ivr-operations/calls`
+ * Endpoints for the AI Voice Agent hub (`/api/voice-agent-operations/*`):
+ * - `GET /api/voice-agent-operations/summary`
+ * - `GET /api/voice-agent-operations/voice-calls`
+ * - `GET /api/voice-agent-operations/voice-calls/:id`
+ * - `GET /api/voice-agent-operations/calls`
  */
 @UseGuards(JwtAuthGuard)
-@Controller('api/ivr-operations')
+@Controller('api/voice-agent-operations')
 export class VoiceAgentOperationsController {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -196,7 +196,7 @@ export class VoiceAgentOperationsController {
   }
 
   @Get('calls')
-  async listIvrCalls(@Req() req: any, @Query('search') search?: string) {
+  async listVoiceAgentCalls(@Req() req: any, @Query('search') search?: string) {
     const orgUnitId = await this.resolveScopedOrgUnitId(req.user);
 
     const rows = await this.prisma.exotelInteraction.findMany({
