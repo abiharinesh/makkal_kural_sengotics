@@ -43,16 +43,16 @@ class CitizenLoading extends CitizenState {}
 class CitizenDashboardLoaded extends CitizenState {
   final List<PoleModel> poles;
   final List<ComplaintModel> complaints;
-  final Map<String, dynamic> ivrHistory;
+  final Map<String, dynamic> voiceHistory;
 
   CitizenDashboardLoaded({
     required this.poles,
     required this.complaints,
-    this.ivrHistory = const {},
+    this.voiceHistory = const {},
   });
 
   @override
-  List<Object?> get props => [poles, complaints, ivrHistory];
+  List<Object?> get props => [poles, complaints, voiceHistory];
 }
 
 class CitizenComplaintSubmitting extends CitizenState {}
@@ -92,16 +92,16 @@ class CitizenBloc extends Bloc<CitizenEvent, CitizenState> {
     try {
       final poles = await _repo.listPoles();
       final complaints = await _repo.listComplaints();
-      Map<String, dynamic> ivrHistory = {};
+      Map<String, dynamic> voiceHistory = {};
       try {
-        ivrHistory = await _repo.getIvrHistory();
+        voiceHistory = await _repo.getVoiceHistory();
       } catch (_) {
         // Fallback for issues fetching history or no phone linked
       }
       emit(CitizenDashboardLoaded(
         poles: poles,
         complaints: complaints,
-        ivrHistory: ivrHistory,
+        voiceHistory: voiceHistory,
       ));
     } on ApiException catch (e) {
       emit(CitizenError(e.message));

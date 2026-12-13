@@ -218,7 +218,7 @@ class UserModel extends Equatable {
       address: panchayat?['address'] as String?,
       contactPhone: panchayat?['contact_phone'] as String?,
       contactEmail: panchayat?['contact_email'] as String?,
-      voiceAgentNumber: (panchayat?['voice_agent_number'] ?? panchayat?['ivr_number']) as String?,
+      voiceAgentNumber: panchayat?['voice_agent_number'] as String?,
       employeeCode: employee?['employee_code'] as String?,
       cadre: employee?['cadre'] as String?,
       designation: employee?['designation'] as String?,

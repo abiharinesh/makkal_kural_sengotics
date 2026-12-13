@@ -520,7 +520,7 @@ GoRouter createRouter(AuthBloc authBloc) {
             builder: (context, state) => const VoiceAgentHub(initialIndex: 0),
           ),
           GoRoute(
-            path: '/ivr-logs',
+            path: '/voice-agent-logs',
             builder: (context, state) => const VoiceAgentHub(initialIndex: 1),
           ),
           GoRoute(
@@ -709,7 +709,7 @@ GoRouter createRouter(AuthBloc authBloc) {
             },
           ),
           GoRoute(
-            path: '/voice-ivr',
+            path: '/voice-agent',
             builder: (context, state) => const VoiceAgentHub(),
           ),
           GoRoute(
@@ -919,7 +919,7 @@ String _getTitle(String location) {
 	  return 'Pole Management';
 	case '/voice-calls':
 	  return 'Voice Calls';
-	case '/ivr-logs':
+	case '/voice-agent-logs':
 	  return 'AI Voice Agent Logs';
 	case '/analytics':
 	  return 'Analytics';
@@ -992,7 +992,7 @@ String _getTitle(String location) {
       return 'New trade licence';
     case '/workforce':
       return 'Field workforce';
-    case '/voice-ivr':
+    case '/voice-agent':
       return 'AI Voice Agent';
     case '/water':
       return 'Water Supply';

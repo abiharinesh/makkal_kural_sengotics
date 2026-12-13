@@ -189,7 +189,7 @@ async function seedRealData() {
     village: 'Thayanur',
     center_lat: 11.0168,
     center_lng: 76.9558,
-    ivr_number: '04442123456',
+    voice_agent_number: '04442123456',
     address: 'Panchayat Office, Thayanur - 641653',
   });
 
@@ -202,7 +202,7 @@ async function seedRealData() {
     village: 'Vadavalli',
     center_lat: 11.0234,
     center_lng: 76.9012,
-    ivr_number: '04442123457',
+    voice_agent_number: '04442123457',
     address: 'Marudhamalai Road, Vadavalli - 641041',
   });
 
@@ -215,7 +215,7 @@ async function seedRealData() {
     village: 'Kurichi',
     center_lat: 11.0089,
     center_lng: 76.9345,
-    ivr_number: '04442123458',
+    voice_agent_number: '04442123458',
     address: 'Sundarapuram, Kurichi, Coimbatore - 641024',
   });
 
@@ -243,7 +243,7 @@ async function seedRealData() {
         asset_booking: true,
         ad_campaign: isCorp,
         penalty_mgmt: true,
-        ivr_system: true,
+        voice_agent: true,
         solid_waste_mgmt: isCorp,
         drainage_mgmt: isCorp,
         road_mgmt: isCorp,
@@ -272,8 +272,8 @@ async function upsertPanchayat(data) {
   if (data.branch_code) {
     existing = await prisma.org_unit.findFirst({ where: { branch_code: data.branch_code } });
   }
-  if (!existing && data.ivr_number) {
-    existing = await prisma.org_unit.findFirst({ where: { ivr_number: data.ivr_number } });
+  if (!existing && data.voice_agent_number) {
+    existing = await prisma.org_unit.findFirst({ where: { voice_agent_number: data.voice_agent_number } });
   }
   if (!existing && data.name) {
     existing = await prisma.org_unit.findFirst({ where: { name: data.name } });

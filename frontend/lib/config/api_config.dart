@@ -157,6 +157,6 @@ class ApiConfig {
   static String publicTrackComplaint(String token) =>
       '/api/public/track/$token';
   static const String publicPanchayatLookup = '/api/public/panchayat-lookup';
-  static const String publicIvrSync = '/api/public/ivr-sync';
+  static const String publicVoiceSync = '/api/public/voice-sync';
   static String publicQrUrl(int poleId) => '/api/public/qr/$poleId';
 }

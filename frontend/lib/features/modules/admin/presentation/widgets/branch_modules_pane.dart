@@ -51,7 +51,7 @@ class _BranchModulesPaneState extends State<BranchModulesPane> {
     (key: 'asset_booking', name: 'Community Asset Rental', icon: Icons.domain_rounded, category: 'Revenue & Governance'),
     (key: 'ad_campaign', name: 'Hoarding & Ad Campaigns', icon: Icons.ad_units_rounded, category: 'Revenue & Governance'),
     (key: 'penalty_mgmt', name: 'Technician SLA Penalties', icon: Icons.warning_rounded, category: 'Revenue & Governance'),
-    (key: 'ivr_system', name: 'AI Voice Agent Dispatch', icon: Icons.call_rounded, category: 'Revenue & Governance'),
+    (key: 'voice_agent', name: 'AI Voice Agent Dispatch', icon: Icons.call_rounded, category: 'Revenue & Governance'),
 
     // Municipality services
     (key: 'parks_mgmt', name: 'Parks & Recreation', icon: Icons.park_rounded, category: 'Municipality Services'),

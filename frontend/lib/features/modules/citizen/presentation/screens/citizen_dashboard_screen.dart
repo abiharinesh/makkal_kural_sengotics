@@ -112,19 +112,19 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
 
                   List<PoleModel> poles = [];
                   List<ComplaintModel> complaints = [];
-                  Map<String, dynamic> ivrHistory = {};
+                  Map<String, dynamic> voiceHistory = {};
 
                   if (state is CitizenDashboardLoaded) {
                     poles = state.poles;
                     complaints = state.complaints;
-                    ivrHistory = state.ivrHistory;
+                    voiceHistory = state.voiceHistory;
                   } else if (state is CitizenComplaintSubmitting || state is CitizenComplaintSubmitSuccess) {
                     // Retain data if loading/submitting in background
                     final bloc = context.read<CitizenBloc>();
                     if (bloc.state is CitizenDashboardLoaded) {
                       poles = (bloc.state as CitizenDashboardLoaded).poles;
                       complaints = (bloc.state as CitizenDashboardLoaded).complaints;
-                      ivrHistory = (bloc.state as CitizenDashboardLoaded).ivrHistory;
+                      voiceHistory = (bloc.state as CitizenDashboardLoaded).voiceHistory;
                     }
                   }
 
@@ -137,8 +137,8 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
                       context.read<CitizenBloc>().add(LoadCitizenDashboard());
                     },
                     child: isWide
-                        ? _buildWideDashboard(poles, complaints, ivrHistory)
-                        : _buildMobileDashboard(poles, complaints, ivrHistory),
+                        ? _buildWideDashboard(poles, complaints, voiceHistory)
+                        : _buildMobileDashboard(poles, complaints, voiceHistory),
                   );
                 },
               ),
@@ -233,7 +233,7 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
     );
   }
 
-  Widget _buildWideDashboard(List<PoleModel> poles, List<ComplaintModel> complaints, Map<String, dynamic> ivrHistory) {
+  Widget _buildWideDashboard(List<PoleModel> poles, List<ComplaintModel> complaints, Map<String, dynamic> voiceHistory) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -291,14 +291,14 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
                     padding: const EdgeInsets.all(24),
                     child: _buildPoleDetailPanel(_selectedPole!),
                   )
-                : _buildComplaintsSideList(complaints, ivrHistory),
+                : _buildComplaintsSideList(complaints, voiceHistory),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildMobileDashboard(List<PoleModel> poles, List<ComplaintModel> complaints, Map<String, dynamic> ivrHistory) {
+  Widget _buildMobileDashboard(List<PoleModel> poles, List<ComplaintModel> complaints, Map<String, dynamic> voiceHistory) {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
@@ -342,13 +342,13 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
           const SizedBox(height: 12),
           _activeTab == 0
               ? _buildComplaintsListView(complaints)
-              : _buildIvrHistoryView(ivrHistory),
+              : _buildVoiceHistoryView(voiceHistory),
         ],
       ),
     );
   }
 
-  Widget _buildComplaintsSideList(List<ComplaintModel> complaints, Map<String, dynamic> ivrHistory) {
+  Widget _buildComplaintsSideList(List<ComplaintModel> complaints, Map<String, dynamic> voiceHistory) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -375,7 +375,7 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
         Expanded(
           child: _activeTab == 0
               ? _buildComplaintsListView(complaints, padding: 24)
-              : _buildIvrHistoryView(ivrHistory, padding: 24),
+              : _buildVoiceHistoryView(voiceHistory, padding: 24),
         ),
       ],
     );
@@ -439,8 +439,8 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
     );
   }
 
-  Widget _buildIvrHistoryView(Map<String, dynamic> ivrHistory, {double padding = 0}) {
-    final phone = ivrHistory['phone'] as String?;
+  Widget _buildVoiceHistoryView(Map<String, dynamic> voiceHistory, {double padding = 0}) {
+    final phone = voiceHistory['phone'] as String?;
     if (phone == null || phone.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: padding == 0 ? 16 : padding, vertical: 24),
@@ -472,7 +472,7 @@ class _CitizenDashboardViewState extends State<_CitizenDashboardView> {
       );
     }
 
-    final transcripts = ivrHistory['voice_transcripts'] as List<dynamic>? ?? [];
+    final transcripts = voiceHistory['voice_transcripts'] as List<dynamic>? ?? [];
     if (transcripts.isEmpty) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: padding == 0 ? 16 : padding, vertical: 32),

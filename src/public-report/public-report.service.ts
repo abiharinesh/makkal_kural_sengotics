@@ -186,7 +186,7 @@ export class PublicReportService {
    * IVR sync entry-point for authenticated citizens.
    * Looks up the user's phone, then delegates to syncIvrHistory.
    */
-  async syncIvrHistoryForUser(userId: number) {
+  async syncVoiceHistoryForUser(userId: number) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { phone_e164: true },

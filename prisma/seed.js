@@ -52,11 +52,11 @@ async function main() {
     console.log('🏘️  Creating org units...');
 
     const thayanur = await prisma.orgUnit.create({
-        data: { name: 'Thayanur', tenant_id: defaultTenant.id, ivr_number: '04440115043', center_lat: 11.0168, center_lng: 76.9558 }
+        data: { name: 'Thayanur', tenant_id: defaultTenant.id, voice_agent_number: '04440115043', center_lat: 11.0168, center_lng: 76.9558 }
     });
 
     const tholampalay = await prisma.orgUnit.create({
-        data: { name: 'Tholampalay', tenant_id: defaultTenant.id, ivr_number: '04440115434', center_lat: 11.2420, center_lng: 76.9520 }
+        data: { name: 'Tholampalay', tenant_id: defaultTenant.id, voice_agent_number: '04440115434', center_lat: 11.2420, center_lng: 76.9520 }
     });
 
     console.log(`✅ Created 2 org units (Thayanur, Tholampalay)`);

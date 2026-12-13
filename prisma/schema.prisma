@@ -1110,7 +1110,7 @@ model TenantFeatureConfig {
   asset_booking      Boolean @default(true)
   ad_campaign        Boolean @default(true)
   penalty_mgmt       Boolean @default(true)
-  ivr_system         Boolean @default(true)
+  voice_agent        Boolean @default(true)
   zone_management    Boolean @default(true)
   solid_waste_mgmt   Boolean @default(true)
   drainage_mgmt      Boolean @default(true)
@@ -1191,7 +1191,7 @@ model BranchFeatureConfig {
   asset_booking     Boolean @default(false)
   ad_campaign       Boolean @default(false)
   penalty_mgmt      Boolean @default(false)
-  ivr_system        Boolean @default(false)
+  voice_agent       Boolean @default(false)
   zone_management   Boolean @default(true)
 
   // Municipality modules.

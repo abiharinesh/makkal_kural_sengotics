@@ -307,7 +307,7 @@ export class SuperAdminService {
   private static readonly VALID_FEATURE_KEYS = new Set([
     'street_light_mgmt', 'water_supply_mgmt', 'complaint_mgmt', 'tender_mgmt',
     'certificate_mgmt', 'market_mgmt', 'asset_booking', 'ad_campaign',
-    'penalty_mgmt', 'ivr_system', 'zone_management',
+    'penalty_mgmt', 'voice_agent', 'zone_management',
     'solid_waste_mgmt', 'drainage_mgmt', 'road_mgmt', 'parks_mgmt',
     'public_health', 'building_permit', 'birth_death_reg',
     'vehicle_fleet_mgmt', 'cemetery_mgmt', 'encroachment_mgmt',

@@ -63,7 +63,7 @@ class PanchayatModel extends Equatable {
       branchCode: (json['branch_code'] ?? json['code']) as String?,
       centerLat: (json['center_lat'] as num?)?.toDouble(),
       centerLng: (json['center_lng'] as num?)?.toDouble(),
-      voiceAgentNumber: (json['voice_agent_number'] ?? json['ivr_number']) as String?,
+      voiceAgentNumber: json['voice_agent_number'] as String?,
       polesCount: count?['electric_poles'] as int? ?? 0,
       complaintsCount: count?['complaints'] as int? ?? 0,
       usersCount: count?['users'] as int? ?? 0,

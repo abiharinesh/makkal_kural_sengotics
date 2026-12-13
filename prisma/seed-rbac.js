@@ -90,12 +90,12 @@ const SCREENS = [
   { key: 'tenants',           route: '/admin/tenants', group_key: G.PLATFORM, label_en: 'Tenants',          label_ta: 'வாடிக்கையாளர்கள்', icon: 'corporate_fare_rounded',    module: 'core',       permission_code: 'tenants.manage',  is_platform_only: true },
   { key: 'branches',          route: '/panchayats',    group_key: G.PLATFORM, label_en: 'Org Units',        label_ta: 'கிளைகள்',          icon: 'account_balance_rounded',   module: 'core',       permission_code: 'branches.manage', is_platform_only: true },
   { key: 'admin_management',  route: '/admin/admins',  group_key: G.PLATFORM, label_en: 'Admin Management', label_ta: 'நிர்வாக மேலாண்மை', icon: 'manage_accounts_rounded',   module: 'core',       permission_code: 'admins.manage',   is_platform_only: true },
-  { key: 'exotel_management', route: '/admin/exotel',  group_key: G.PLATFORM, label_en: 'Exotel Numbers',   label_ta: 'எக்சோடெல் எண்கள்',  icon: 'record_voice_over_rounded', module: 'ivr_system', permission_code: 'exotel.manage',   is_platform_only: true },
+  { key: 'exotel_management', route: '/admin/exotel',  group_key: G.PLATFORM, label_en: 'Exotel Numbers',   label_ta: 'எக்சோடெல் எண்கள்',  icon: 'record_voice_over_rounded', module: 'voice_agent', permission_code: 'exotel.manage',   is_platform_only: true },
 
   // Citizen services
   { key: 'complaints',     route: '/complaints',     group_key: G.CITIZEN, label_en: 'Complaints',       label_ta: 'புகார்கள்',        icon: 'report_problem_rounded', module: 'complaint_mgmt', permission_code: 'complaints.read' },
   { key: 'citizen_portal', route: '/citizen-portal', group_key: G.CITIZEN, label_en: 'Citizen Portal',   label_ta: 'குடிமக்கள் வலைவாசல்', icon: 'campaign_outlined',      module: 'complaint_mgmt', permission_code: 'complaints.read' },
-  { key: 'ivr',            route: '/voice-ivr',      group_key: G.CITIZEN, label_en: 'AI Voice Agent',   label_ta: 'AI குரல் முகவர்',   icon: 'call_rounded',           module: 'ivr_system',     permission_code: 'complaints.read' },
+  { key: 'voice_agent',    route: '/voice-agent',    group_key: G.CITIZEN, label_en: 'AI Voice Agent',   label_ta: 'AI குரல் முகவர்',   icon: 'call_rounded',           module: 'voice_agent',    permission_code: 'complaints.read' },
   { key: 'search',         route: '/search',         group_key: G.CITIZEN, label_en: 'Search',           label_ta: 'தேடல்',             icon: 'manage_search_rounded',  module: 'core',           permission_code: null },
 
   // Public works
@@ -175,7 +175,7 @@ const ACTIONS = ['read', 'write', 'approve', 'delete', 'export', 'manage'];
 const S = {
   base: ['home'],
   citizen: ['complaints', 'citizen_portal', 'search'],
-  ivr: ['ivr'],
+  voice_agent: ['voice_agent'],
   revenue: ['property_tax', 'trade_licences', 'licence_renewals', 'markets', 'asset_rental', 'ad_campaigns'],
   regulatory: ['building_permits', 'vital_events', 'certificates'],
   works: ['poles', 'water_supply', 'solid_waste', 'public_health', 'inspections', 'zones'],
@@ -380,7 +380,7 @@ const ROLES = [
   {
     name: 'tenant_admin', display_name: 'Tenant Administrator', display_name_ta: 'நிறுவன நிர்வாகி',
     hierarchy_level: 1, can_approve: true, department: 'Administration', types: ALL,
-    screens: flat(S.base, S.citizen, S.ivr, S.revenue, S.regulatory, S.works, S.procurement, S.workforce, S.insights, ['settings', 'users', 'roles']),
+    screens: flat(S.base, S.citizen, S.voice_agent, S.revenue, S.regulatory, S.works, S.procurement, S.workforce, S.insights, ['settings', 'users', 'roles']),
     perm_modules: MODULES.filter((m) => !['tenants', 'branches', 'admins', 'exotel'].includes(m)),
     approve_modules: ['complaints', 'property_tax', 'trade_licences', 'building_permits', 'vital_events', 'certificates', 'tenders', 'contractors'],
     seed_user: false,
@@ -393,7 +393,7 @@ const ROLES = [
     // administering anything — every new posting would have to come back to
     // the platform operator. `branches` and `tenants` stay platform-only:
     // those decide which bodies exist and what they have licensed.
-    screens: flat(S.base, S.citizen, S.ivr, S.revenue, S.regulatory, S.works, S.procurement, S.workforce, S.insights, S.admin),
+    screens: flat(S.base, S.citizen, S.voice_agent, S.revenue, S.regulatory, S.works, S.procurement, S.workforce, S.insights, S.admin),
     perm_modules: MODULES.filter((m) => !['tenants', 'branches'].includes(m)),
     approve_modules: ['complaints', 'property_tax', 'trade_licences', 'building_permits', 'vital_events'],
     seed_user: true,
@@ -401,7 +401,7 @@ const ROLES = [
   {
     name: 'i3c_staff', display_name: 'I3C Control Room Staff', display_name_ta: 'கட்டுப்பாட்டு அறை பணியாளர்',
     hierarchy_level: 5, department: 'Control Room', types: ALL,
-    screens: flat(S.base, S.citizen, S.ivr, ['zones']),
+    screens: flat(S.base, S.citizen, S.voice_agent, ['zones']),
     perm_modules: ['complaints', 'zones'],
     seed_user: true,
   },

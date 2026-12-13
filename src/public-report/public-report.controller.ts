@@ -70,14 +70,14 @@ export class PublicReportController {
     return this.service.findPanchayatByCoords(body.lat, body.lng);
   }
 
-  // ── IVR Identity Sync (authenticated) ───────────────────────────────────
+  // ── Voice Agent Identity Sync (authenticated) ───────────────────────────
 
-  /** Citizen: fetch all IVR calls and linked complaints for their phone. */
-  @Get('ivr-sync')
+  /** Citizen: fetch all AI Voice Agent calls and linked complaints for their phone. */
+  @Get('voice-sync')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('citizen')
-  async syncIvrHistory(@Req() req: AuthenticatedRequest) {
-    return this.service.syncIvrHistoryForUser(req.user.id);
+  async syncVoiceHistory(@Req() req: AuthenticatedRequest) {
+    return this.service.syncVoiceHistoryForUser(req.user.id);
   }
 
   // ── QR Code Generation (admin) ──────────────────────────────────────────

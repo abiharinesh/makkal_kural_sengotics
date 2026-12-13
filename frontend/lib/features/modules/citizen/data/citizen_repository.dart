@@ -58,8 +58,8 @@ class CitizenRepository {
     return ComplaintModel.fromJson(data as Map<String, dynamic>);
   }
 
-  Future<Map<String, dynamic>> getIvrHistory() async {
-    final data = await _api.get(ApiConfig.publicIvrSync);
+  Future<Map<String, dynamic>> getVoiceHistory() async {
+    final data = await _api.get(ApiConfig.publicVoiceSync);
     return Map<String, dynamic>.from(data as Map);
   }
 }
