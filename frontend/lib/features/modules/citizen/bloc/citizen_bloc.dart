@@ -30,6 +30,21 @@ class SubmitComplaint extends CitizenEvent {
   List<Object?> get props => [poleId, complaintType, description, urgencyLevel];
 }
 
+class SubmitCitizenFeedback extends CitizenEvent {
+  final int rating;
+  final String? entityType;
+  final String? comment;
+
+  SubmitCitizenFeedback({
+    required this.rating,
+    this.entityType,
+    this.comment,
+  });
+
+  @override
+  List<Object?> get props => [rating, entityType, comment];
+}
+
 // --- States ---
 abstract class CitizenState extends Equatable {
   @override
@@ -44,15 +59,17 @@ class CitizenDashboardLoaded extends CitizenState {
   final List<PoleModel> poles;
   final List<ComplaintModel> complaints;
   final Map<String, dynamic> voiceHistory;
+  final List<Map<String, dynamic>> announcements;
 
   CitizenDashboardLoaded({
     required this.poles,
     required this.complaints,
     this.voiceHistory = const {},
+    this.announcements = const [],
   });
 
   @override
-  List<Object?> get props => [poles, complaints, voiceHistory];
+  List<Object?> get props => [poles, complaints, voiceHistory, announcements];
 }
 
 class CitizenComplaintSubmitting extends CitizenState {}
@@ -82,6 +99,7 @@ class CitizenBloc extends Bloc<CitizenEvent, CitizenState> {
         super(CitizenInitial()) {
     on<LoadCitizenDashboard>(_onLoadDashboard);
     on<SubmitComplaint>(_onSubmitComplaint);
+    on<SubmitCitizenFeedback>(_onSubmitFeedback);
   }
 
   Future<void> _onLoadDashboard(
@@ -98,10 +116,17 @@ class CitizenBloc extends Bloc<CitizenEvent, CitizenState> {
       } catch (_) {
         // Fallback for issues fetching history or no phone linked
       }
+      List<Map<String, dynamic>> announcements = [];
+      try {
+        announcements = await _repo.listAnnouncements();
+      } catch (_) {
+        // Fallback if no announcements configured
+      }
       emit(CitizenDashboardLoaded(
         poles: poles,
         complaints: complaints,
         voiceHistory: voiceHistory,
+        announcements: announcements,
       ));
     } on ApiException catch (e) {
       emit(CitizenError(e.message));
@@ -128,6 +153,25 @@ class CitizenBloc extends Bloc<CitizenEvent, CitizenState> {
       emit(CitizenError(e.message));
     } catch (e) {
       emit(CitizenError('Failed to raise complaint: ${e.toString()}'));
+    }
+  }
+
+  Future<void> _onSubmitFeedback(
+    SubmitCitizenFeedback event,
+    Emitter<CitizenState> emit,
+  ) async {
+    try {
+      await _repo.submitFeedback(
+        rating: event.rating,
+        entityType: event.entityType,
+        comment: event.comment,
+      );
+      emit(CitizenComplaintSubmitSuccess('Thank you! Your feedback has been submitted.'));
+      add(LoadCitizenDashboard());
+    } on ApiException catch (e) {
+      emit(CitizenError(e.message));
+    } catch (e) {
+      emit(CitizenError('Failed to submit feedback: ${e.toString()}'));
     }
   }
 }

@@ -62,4 +62,29 @@ class CitizenRepository {
     final data = await _api.get(ApiConfig.publicVoiceSync);
     return Map<String, dynamic>.from(data as Map);
   }
+
+  Future<List<Map<String, dynamic>>> listAnnouncements() async {
+    final data = await _api.get('/api/citizen/announcements');
+    if (data is List) {
+      return data.map((j) => Map<String, dynamic>.from(j as Map)).toList();
+    }
+    return [];
+  }
+
+  Future<void> submitFeedback({
+    required int rating,
+    String? entityType,
+    String? comment,
+  }) async {
+    await _api.post(
+      '/api/citizen/feedback',
+      data: {
+        'rating': rating,
+        if (entityType != null && entityType.isNotEmpty)
+          'entityType': entityType,
+        if (comment != null && comment.trim().isNotEmpty)
+          'comment': comment.trim(),
+      },
+    );
+  }
 }
