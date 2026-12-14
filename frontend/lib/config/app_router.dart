@@ -61,11 +61,7 @@ import 'package:makkal_kural/features/modules/tenders/presentation/screens/invit
 import 'package:makkal_kural/features/modules/tenders/presentation/screens/public_field_upload_screen.dart';
 import 'package:makkal_kural/features/modules/tenders/presentation/screens/contractor_tenders_screen.dart';
 
-import 'package:makkal_kural/features/modules/water_supply/presentation/screens/pipeline_grid_screen.dart';
-import 'package:makkal_kural/features/modules/water_supply/presentation/screens/tanks_borewells_screen.dart';
-import 'package:makkal_kural/features/modules/water_supply/presentation/screens/water_flow_logs_screen.dart';
 import 'package:makkal_kural/features/modules/field_ops/agent/presentation/screens/agent_pipeline_tap_capture_screen.dart';
-import 'package:makkal_kural/features/modules/water_supply/presentation/screens/infrastructure_approval_screen.dart';
 
 import 'package:makkal_kural/features/modules/reports/presentation/ad_campaign_screen.dart';
 import 'package:makkal_kural/features/modules/reports/presentation/penalty_management_screen.dart';
@@ -624,19 +620,19 @@ GoRouter createRouter(AuthBloc authBloc) {
           ),
           GoRoute(
             path: '/water/pipeline-grid',
-            builder: (context, state) => const PipelineGridScreen(),
+            builder: (context, state) => const WaterSupplyHub(initialIndex: 1),
           ),
           GoRoute(
             path: '/water/tanks',
-            builder: (context, state) => const TanksBorewellsScreen(),
+            builder: (context, state) => const WaterSupplyHub(initialIndex: 2),
           ),
           GoRoute(
             path: '/water/flow-logs',
-            builder: (context, state) => const WaterFlowLogsScreen(),
+            builder: (context, state) => const WaterSupplyHub(initialIndex: 3),
           ),
           GoRoute(
             path: '/water/approvals',
-            builder: (context, state) => const InfrastructureApprovalScreen(),
+            builder: (context, state) => const WaterSupplyHub(initialIndex: 4),
           ),
           
           // Revenue Generation Routes

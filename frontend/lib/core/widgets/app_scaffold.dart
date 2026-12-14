@@ -42,6 +42,7 @@ class _AppScaffoldState extends State<AppScaffold> {
   final GlobalKey _notificationIconKey = GlobalKey();
   final GlobalKey _mailIconKey = GlobalKey();
   final Set<String> _collapsedGroups = <String>{};
+  bool _waterSubExpanded = true;
 
   @override
   void initState() {
@@ -705,16 +706,39 @@ class _AppScaffoldState extends State<AppScaffold> {
       _user?.role,
       branchName: _user?.orgUnitName,
     );
-    return specs
-        .map((s) => _NavItem(
-              icon: s.icon,
-              label: s.label,
-              route: s.route,
-              isActive: s.route != null && s.route == active,
-              currentRoute: widget.currentRoute,
-              accentColor: roleAccent,
-            ))
-        .toList();
+    final widgets = <Widget>[];
+    for (final s in specs) {
+      if (s.route == '/water') {
+        final isMainActive = widget.currentRoute == '/water';
+        final inWaterSection = widget.currentRoute.startsWith('/water');
+        final expanded = _waterSubExpanded || inWaterSection;
+        widgets.add(
+          _WaterSupplyNavItem(
+            icon: s.icon,
+            label: s.label,
+            isMainActive: isMainActive,
+            inWaterSection: inWaterSection,
+            expanded: expanded,
+            accentColor: roleAccent,
+            currentRoute: widget.currentRoute,
+            onToggleExpand: () =>
+                setState(() => _waterSubExpanded = !_waterSubExpanded),
+          ),
+        );
+      } else {
+        widgets.add(
+          _NavItem(
+            icon: s.icon,
+            label: s.label,
+            route: s.route,
+            isActive: s.route != null && s.route == active,
+            currentRoute: widget.currentRoute,
+            accentColor: roleAccent,
+          ),
+        );
+      }
+    }
+    return widgets;
   }
 
   /// The sidebar is fully grouped now — there is no separate ungrouped
@@ -1335,6 +1359,184 @@ class _NavItem extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _WaterSupplyNavItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isMainActive;
+  final bool inWaterSection;
+  final bool expanded;
+  final Color accentColor;
+  final String currentRoute;
+  final VoidCallback onToggleExpand;
+
+  const _WaterSupplyNavItem({
+    required this.icon,
+    required this.label,
+    required this.isMainActive,
+    required this.inWaterSection,
+    required this.expanded,
+    required this.accentColor,
+    required this.currentRoute,
+    required this.onToggleExpand,
+  });
+
+  static const _subRoutes = [
+    ('/water/pipeline-grid', 'Pipeline Grid'),
+    ('/water/tanks', 'Tanks & Borewells'),
+    ('/water/flow-logs', 'Flow Logs'),
+    ('/water/approvals', 'Infra Approvals'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () {
+                if (Scaffold.of(context).isDrawerOpen) {
+                  Navigator.of(context).pop();
+                }
+                context.go('/water');
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9.5),
+                decoration: BoxDecoration(
+                  color: isMainActive
+                      ? accentColor
+                      : inWaterSection
+                          ? accentColor.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: 18,
+                      color: isMainActive
+                          ? Colors.white
+                          : inWaterSection
+                              ? accentColor
+                              : AppTheme.sidebarMuted,
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: (isMainActive || inWaterSection)
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: isMainActive
+                              ? Colors.white
+                              : AppTheme.sidebarText,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: onToggleExpand,
+                      borderRadius: BorderRadius.circular(4),
+                      child: Icon(
+                        expanded
+                            ? Icons.keyboard_arrow_down_rounded
+                            : Icons.keyboard_arrow_right_rounded,
+                        size: 16,
+                        color: isMainActive
+                            ? Colors.white
+                            : AppTheme.sidebarMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (expanded)
+          Container(
+            margin: const EdgeInsets.only(left: 20, bottom: 4),
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: AppTheme.sidebarMuted.withValues(alpha: 0.35),
+                  width: 1.2,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _subRoutes.map((sub) {
+                final subActive = currentRoute == sub.$1;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      if (Scaffold.of(context).isDrawerOpen) {
+                        Navigator.of(context).pop();
+                      }
+                      context.go(sub.$1);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: subActive
+                            ? accentColor
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              sub.$2,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: subActive
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: subActive
+                                    ? Colors.white
+                                    : AppTheme.sidebarText.withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ),
+                          if (subActive)
+                            const Icon(
+                              Icons.circle,
+                              size: 6,
+                              color: Colors.white,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+      ],
     );
   }
 }
