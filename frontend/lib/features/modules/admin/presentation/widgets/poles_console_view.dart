@@ -142,15 +142,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
   void _openSingleQrPopup(PoleModel pole) {
     showDialog<void>(
       context: context,
-      builder: (ctx) => _QrStickerPopupDialog(
-        pole: pole,
-        onOpenFullCustomizer: widget.onGenerateQr != null
-            ? () {
-                Navigator.of(ctx).pop();
-                widget.onGenerateQr!(pole);
-              }
-            : null,
-      ),
+      builder: (ctx) => _QrStickerPopupDialog(pole: pole),
     );
   }
 
@@ -1042,24 +1034,23 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                 width: 96,
                                 child: Row(
                                   children: [
-                                    if (widget.onGenerateQr != null)
-                                      InkWell(
-                                        onTap: () => _openSingleQrPopup(p),
-                                        borderRadius: BorderRadius.circular(6),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(6),
-                                          decoration: BoxDecoration(
-                                            color: _mintSoft,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: const Icon(
-                                            Icons.qr_code_2_rounded,
-                                            size: 16,
-                                            color: _teal,
-                                          ),
+                                    InkWell(
+                                      onTap: () => _openSingleQrPopup(p),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(6),
+                                        decoration: BoxDecoration(
+                                          color: _mintSoft,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: const Icon(
+                                          Icons.qr_code_2_rounded,
+                                          size: 16,
+                                          color: _teal,
                                         ),
                                       ),
+                                    ),
                                     if (widget.onEditPole != null) ...[
                                       const SizedBox(width: 6),
                                       InkWell(
@@ -1480,31 +1471,30 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                 Wrap(
                                   spacing: 6,
                                   children: [
-                                    if (widget.onGenerateQr != null)
-                                      OutlinedButton(
-                                        onPressed: () =>
-                                            _openSingleQrPopup(sel),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: _textPrimary,
-                                          side:
-                                              const BorderSide(color: _border),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 8,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
+                                    OutlinedButton(
+                                      onPressed: () =>
+                                          _openSingleQrPopup(sel),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: _textPrimary,
+                                        side:
+                                            const BorderSide(color: _border),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
                                         ),
-                                        child: const Text(
-                                          'Generate QR Sticker',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
                                         ),
                                       ),
+                                      child: const Text(
+                                        'Generate QR Sticker',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
                                     if (widget.onDispatchElectrician != null)
                                       ElevatedButton(
                                         onPressed: () =>
@@ -1837,12 +1827,8 @@ class _PoleGridPainter extends CustomPainter {
 
 class _QrStickerPopupDialog extends StatefulWidget {
   final PoleModel pole;
-  final VoidCallback? onOpenFullCustomizer;
 
-  const _QrStickerPopupDialog({
-    required this.pole,
-    this.onOpenFullCustomizer,
-  });
+  const _QrStickerPopupDialog({required this.pole});
 
   @override
   State<_QrStickerPopupDialog> createState() => _QrStickerPopupDialogState();
@@ -2091,30 +2077,28 @@ class _QrStickerPopupDialogState extends State<_QrStickerPopupDialog> {
                       ),
                     ),
                   ),
-                  if (widget.onOpenFullCustomizer != null) ...[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: widget.onOpenFullCustomizer,
-                        icon: const Icon(Icons.tune_rounded, size: 15),
-                        label: const Text(
-                          'Full Editor',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded, size: 15),
+                      label: const Text(
+                        'Close',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
                         ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _textPrimary,
-                          side: const BorderSide(color: _border),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(9),
-                          ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _textPrimary,
+                        side: const BorderSide(color: _border),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ],

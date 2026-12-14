@@ -2,7 +2,7 @@
   "buildCommand": "sh scripts/vercel_build.sh",
   "outputDirectory": "build/web",
   "installCommand": "echo \"Flutter install handled in build script\"",
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- frontend/",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "rewrites": [
     {
       "source": "/(.*)",
