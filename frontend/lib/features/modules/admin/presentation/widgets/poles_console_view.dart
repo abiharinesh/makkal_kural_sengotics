@@ -1421,81 +1421,112 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                           right: 12,
                           bottom: 12,
                           child: Container(
-                            padding: const EdgeInsets.all(12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
                             decoration: BoxDecoration(
-                              color: _surface,
-                              borderRadius: BorderRadius.circular(10),
+                              color: _surface.withValues(alpha: 0.97),
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: _border),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.06),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
+                                  color: Colors.black.withValues(alpha: 0.08),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
                                 ),
                               ],
                             ),
-                            child: Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 8,
+                            child: Row(
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          'Pole ${sel.poleNumber ?? '#${sel.id}'} • Keypad ${sel.keypadId ?? 'N/A'}',
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: _textPrimary,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            'Pole ${sel.poleNumber ?? '#${sel.id}'}',
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: _textPrimary,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        _statusPillWithDot(selFaulty),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${(sel.latitude ?? 11.0086).toStringAsFixed(4)}° N, ${(sel.longitude ?? 76.9510).toStringAsFixed(4)}° E',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: _textMuted,
+                                          _pill(
+                                            'Keypad ${sel.keypadId ?? 'N/A'}',
+                                            _indigoSoft,
+                                            _indigo,
+                                          ),
+                                          _statusPillWithDot(selFaulty),
+                                        ],
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 5),
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.location_on_outlined,
+                                            size: 13,
+                                            color: _textMuted,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              '${(sel.latitude ?? 11.0086).toStringAsFixed(4)}° N, ${(sel.longitude ?? 76.9510).toStringAsFixed(4)}° E${sel.landmarks.isNotEmpty ? ' • ${sel.landmarks.first}' : ''}',
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                color: _textMuted,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                Wrap(
-                                  spacing: 6,
+                                const SizedBox(width: 12),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    OutlinedButton(
+                                    OutlinedButton.icon(
                                       onPressed: () =>
                                           _openSingleQrPopup(sel),
+                                      icon: const Icon(
+                                        Icons.qr_code_2_rounded,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'View QR',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
                                       style: OutlinedButton.styleFrom(
-                                        foregroundColor: _textPrimary,
-                                        side:
-                                            const BorderSide(color: _border),
+                                        foregroundColor: _teal,
+                                        backgroundColor: _surface,
+                                        side: const BorderSide(color: _border),
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 8,
+                                          horizontal: 12,
+                                          vertical: 9,
                                         ),
                                         shape: RoundedRectangleBorder(
                                           borderRadius:
                                               BorderRadius.circular(8),
                                         ),
                                       ),
-                                      child: const Text(
-                                        'Generate QR Sticker',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
                                     ),
-                                    if (widget.onDispatchElectrician != null)
+                                    if (widget.onDispatchElectrician !=
+                                        null) ...[
+                                      const SizedBox(width: 8),
                                       ElevatedButton(
                                         onPressed: () =>
                                             widget.onDispatchElectrician!(sel),
@@ -1504,8 +1535,8 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                           foregroundColor: Colors.white,
                                           elevation: 0,
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 8,
+                                            horizontal: 12,
+                                            vertical: 9,
                                           ),
                                           shape: RoundedRectangleBorder(
                                             borderRadius:
@@ -1515,11 +1546,12 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                         child: const Text(
                                           'Dispatch Electrician',
                                           style: TextStyle(
-                                            fontSize: 11.5,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ),
+                                    ],
                                   ],
                                 ),
                               ],
