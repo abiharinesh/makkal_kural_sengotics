@@ -796,7 +796,19 @@ GoRouter createRouter(AuthBloc authBloc) {
           ),
           GoRoute(
             path: '/municipality/solid-waste',
-            builder: (context, state) => const SolidWasteScreen(),
+            builder: (context, state) => const SolidWasteScreen(initialIndex: 0),
+          ),
+          GoRoute(
+            path: '/municipality/solid-waste/bins',
+            builder: (context, state) => const SolidWasteScreen(initialIndex: 1),
+          ),
+          GoRoute(
+            path: '/municipality/solid-waste/routes',
+            builder: (context, state) => const SolidWasteScreen(initialIndex: 2),
+          ),
+          GoRoute(
+            path: '/municipality/solid-waste/attendance',
+            builder: (context, state) => const SolidWasteScreen(initialIndex: 3),
           ),
           GoRoute(
             path: '/municipality/health',
@@ -996,6 +1008,12 @@ String _getTitle(String location) {
       return 'Municipality Modules';
     case '/municipality/solid-waste':
       return 'Solid Waste Management';
+    case '/municipality/solid-waste/bins':
+      return 'Solid Waste — Bins & GIS Map';
+    case '/municipality/solid-waste/routes':
+      return 'Solid Waste — Routes & Rounds';
+    case '/municipality/solid-waste/attendance':
+      return 'Solid Waste — Crew Attendance';
     case '/municipality/health':
       return 'Public Health & Sanitation';
     case '/municipality/building-permits':

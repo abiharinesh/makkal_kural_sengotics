@@ -48,6 +48,8 @@ class _AppScaffoldState extends State<AppScaffold> {
       route == '/poles' ||
       route.startsWith('/poles/') ||
       route == '/pole-management';
+  static bool _isSolidWasteRoute(String route) =>
+      route.startsWith('/municipality/solid-waste');
 
   @override
   void initState() {
@@ -58,6 +60,9 @@ class _AppScaffoldState extends State<AppScaffold> {
     }
     if (_isPolesRoute(widget.currentRoute)) {
       _expandedNavGroups.add('/poles');
+    }
+    if (_isSolidWasteRoute(widget.currentRoute)) {
+      _expandedNavGroups.add('/municipality/solid-waste');
     }
   }
 
@@ -71,6 +76,10 @@ class _AppScaffoldState extends State<AppScaffold> {
     if (_isPolesRoute(widget.currentRoute) &&
         !_isPolesRoute(oldWidget.currentRoute)) {
       _expandedNavGroups.add('/poles');
+    }
+    if (_isSolidWasteRoute(widget.currentRoute) &&
+        !_isSolidWasteRoute(oldWidget.currentRoute)) {
+      _expandedNavGroups.add('/municipality/solid-waste');
     }
   }
 
@@ -739,6 +748,13 @@ class _AppScaffoldState extends State<AppScaffold> {
     ('/poles/qr-sheets', 'QR Sheets & Stickers'),
   ];
 
+  static const _solidWasteSubRoutes = <(String, String)>[
+    ('/municipality/solid-waste', 'Overview Console'),
+    ('/municipality/solid-waste/bins', 'Bins & GIS Map'),
+    ('/municipality/solid-waste/routes', 'Routes & Rounds'),
+    ('/municipality/solid-waste/attendance', 'Crew Attendance'),
+  ];
+
   void _toggleNavGroup(String key) {
     setState(() {
       if (_expandedNavGroups.contains(key)) {
@@ -783,6 +799,20 @@ class _AppScaffoldState extends State<AppScaffold> {
                 : widget.currentRoute,
             subRoutes: _polesSubRoutes,
             onToggleExpand: () => _toggleNavGroup('/poles'),
+          ),
+        );
+      } else if (s.route == '/municipality/solid-waste') {
+        widgets.add(
+          _ExpandableNavItem(
+            icon: s.icon,
+            label: s.label,
+            inSection: _isSolidWasteRoute(widget.currentRoute),
+            expanded: _expandedNavGroups.contains('/municipality/solid-waste'),
+            accentColor: roleAccent,
+            currentRoute: widget.currentRoute,
+            subRoutes: _solidWasteSubRoutes,
+            onToggleExpand: () =>
+                _toggleNavGroup('/municipality/solid-waste'),
           ),
         );
       } else {
