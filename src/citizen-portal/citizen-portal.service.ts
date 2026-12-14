@@ -11,7 +11,7 @@ export class CreateCitizenProfileDto {
 }
 
 export class CreateAnnouncementDto {
-  orgUnitId: number;
+  orgUnitId?: number;
   title: string;
   titleTa?: string;
   body: string;
@@ -87,10 +87,23 @@ export class CitizenPortalService {
   // ── Announcements Operations ────────────────────────────────────────────
 
   async createAnnouncement(tenantId: string, dto: CreateAnnouncementDto, createdBy: number) {
+    let resolvedOrgUnitId = dto.orgUnitId;
+    if (!resolvedOrgUnitId) {
+      const firstUnit = await this.prisma.orgUnit.findFirst({
+        where: { tenant_id: tenantId, is_deleted: false },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+      });
+      if (!firstUnit) {
+        throw new BadRequestException('No organization unit found for tenant');
+      }
+      resolvedOrgUnitId = firstUnit.id;
+    }
+
     return this.prisma.announcement.create({
       data: {
         tenant_id: tenantId,
-        org_unit_id: dto.orgUnitId,
+        org_unit_id: resolvedOrgUnitId,
         title: dto.title,
         title_ta: dto.titleTa ?? null,
         body: dto.body,
@@ -103,12 +116,12 @@ export class CitizenPortalService {
     });
   }
 
-  async getAnnouncements(tenantId: string, orgUnitId: number) {
+  async getAnnouncements(tenantId: string, orgUnitId?: number) {
     const now = new Date();
     return this.prisma.announcement.findMany({
       where: {
         tenant_id: tenantId,
-        org_unit_id: orgUnitId,
+        ...(orgUnitId !== undefined && { org_unit_id: orgUnitId }),
         OR: [
           { expires_at: null },
           { expires_at: { gte: now } },
@@ -141,9 +154,12 @@ export class CitizenPortalService {
     });
   }
 
-  async getFeedbackList(tenantId: string, orgUnitId: number) {
+  async getFeedbackList(tenantId: string, orgUnitId?: number) {
     return this.prisma.citizenFeedback.findMany({
-      where: { tenant_id: tenantId, org_unit_id: orgUnitId },
+      where: {
+        tenant_id: tenantId,
+        ...(orgUnitId !== undefined && { org_unit_id: orgUnitId }),
+      },
       orderBy: { created_at: 'desc' },
     });
   }

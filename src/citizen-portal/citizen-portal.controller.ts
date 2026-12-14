@@ -33,6 +33,18 @@ interface AuthenticatedRequest {
   };
 }
 
+const ADMIN_PORTAL_ROLES = [
+  'super_admin',
+  'tenant_admin',
+  'district_panchayat_officer',
+  'municipal_commissioner',
+  'block_development_officer',
+  'executive_officer',
+  'panchayat_admin',
+  'panchayat_secretary',
+  'i3c_staff',
+];
+
 @UseGuards(JwtAuthGuard)
 @Controller('api/citizen')
 export class CitizenPortalController {
@@ -58,16 +70,16 @@ export class CitizenPortalController {
   // ── Announcement Endpoints ──────────────────────────────────────────────
 
   @UseGuards(RolesGuard)
-  @Roles('super_admin', 'panchayat_admin', 'i3c_staff')
+  @Roles(...ADMIN_PORTAL_ROLES)
   @Post('announcements')
   createAnnouncement(@Req() req: AuthenticatedRequest, @Body() dto: CreateAnnouncementDto) {
     const orgUnitId = dto.orgUnitId ?? req.user.org_unit_id;
-    if (!orgUnitId) {
+    if (!orgUnitId && !['super_admin', 'tenant_admin'].includes(req.user.role)) {
       throw new BadRequestException('Branch ID is required');
     }
     return this.service.createAnnouncement(
       req.user.tenant_id,
-      { ...dto, orgUnitId },
+      { ...dto, orgUnitId: orgUnitId ?? undefined },
       req.user.id,
     );
   }
@@ -75,10 +87,10 @@ export class CitizenPortalController {
   @Get('announcements')
   listAnnouncements(@Req() req: AuthenticatedRequest, @Query('orgUnitId') orgUnitId?: string) {
     const bId = orgUnitId ? parseInt(orgUnitId, 10) : req.user.org_unit_id;
-    if (!bId) {
+    if (!bId && !['super_admin', 'tenant_admin'].includes(req.user.role)) {
       throw new BadRequestException('Branch ID is required');
     }
-    return this.service.getAnnouncements(req.user.tenant_id, bId);
+    return this.service.getAnnouncements(req.user.tenant_id, bId ?? undefined);
   }
 
   // ── Feedback Endpoints ──────────────────────────────────────────────────
@@ -96,13 +108,13 @@ export class CitizenPortalController {
   }
 
   @UseGuards(RolesGuard)
-  @Roles('super_admin', 'panchayat_admin', 'i3c_staff')
+  @Roles(...ADMIN_PORTAL_ROLES)
   @Get('feedback')
   listFeedback(@Req() req: AuthenticatedRequest, @Query('orgUnitId') orgUnitId?: string) {
     const bId = orgUnitId ? parseInt(orgUnitId, 10) : req.user.org_unit_id;
-    if (!bId) {
+    if (!bId && !['super_admin', 'tenant_admin'].includes(req.user.role)) {
       throw new BadRequestException('Branch ID is required');
     }
-    return this.service.getFeedbackList(req.user.tenant_id, bId);
+    return this.service.getFeedbackList(req.user.tenant_id, bId ?? undefined);
   }
 }

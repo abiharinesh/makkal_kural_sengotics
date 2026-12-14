@@ -79,7 +79,7 @@ class _AnnouncementsSupportScreenState
       int? orgUnitId = user?.orgUnitId;
       String orgName = user?.orgUnitName ?? 'Coimbatore Municipal Corporation';
 
-      if (orgUnitId == null && isSuperAdmin) {
+      if (orgUnitId == null && (isSuperAdmin || user?.role == 'tenant_admin')) {
         try {
           final orgsRaw = await _api.get('/api/superadmin/panchayats');
           if (orgsRaw is List && orgsRaw.isNotEmpty) {
@@ -94,10 +94,11 @@ class _AnnouncementsSupportScreenState
       List<Map<String, dynamic>> feedback = [];
       List<Map<String, dynamic>> tickets = [];
 
-      if (orgUnitId != null) {
+      final querySuffix = orgUnitId != null ? '?orgUnitId=$orgUnitId' : '';
+      if (orgUnitId != null || isSuperAdmin || user?.role == 'tenant_admin') {
         try {
           final aRaw = await _api.get(
-            '/api/citizen/announcements?orgUnitId=$orgUnitId',
+            '/api/citizen/announcements$querySuffix',
             forceRefresh: true,
           );
           if (aRaw is List) {
@@ -108,7 +109,7 @@ class _AnnouncementsSupportScreenState
 
         try {
           final fRaw = await _api.get(
-            '/api/citizen/feedback?orgUnitId=$orgUnitId',
+            '/api/citizen/feedback$querySuffix',
             forceRefresh: true,
           );
           if (fRaw is List) {
@@ -121,7 +122,7 @@ class _AnnouncementsSupportScreenState
       try {
         final endpoint = isSuperAdmin
             ? '/api/superadmin/complaints'
-            : '/api/panchayat-admin/complaints';
+            : '/api/admin/complaints';
         final cRaw = await _api.get(endpoint, forceRefresh: true);
         if (cRaw is List) {
           tickets =
@@ -203,7 +204,7 @@ class _AnnouncementsSupportScreenState
         context.read<AuthBloc>().currentUser?.isPlatformAdmin ?? false;
     final endpoint = isSuperAdmin
         ? '/api/superadmin/complaints/$id/status'
-        : '/api/panchayat-admin/complaints/$id/status';
+        : '/api/admin/complaints/$id/status';
     try {
       await _api.patch(endpoint, data: {'status': 'resolved'});
       if (!mounted) return;
