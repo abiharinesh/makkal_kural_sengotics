@@ -9,7 +9,7 @@ import sharp from 'sharp';
 
 export class CreateAssetDto {
   tenantId: string;
-  orgUnitId: number;
+  orgUnitId?: number;
   assetTypeCode: string;  // references MasterValue code
   name?: string;
   latitude?: number;
@@ -42,13 +42,26 @@ export class AssetService {
    * Create a new asset. Generates code automatically.
    */
   async create(dto: CreateAssetDto, userId?: number) {
+    let resolvedOrgUnitId = dto.orgUnitId;
+    if (!resolvedOrgUnitId) {
+      const firstOrg = await this.prisma.orgUnit.findFirst({
+        where: { tenant_id: dto.tenantId, is_deleted: false },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+      });
+      if (!firstOrg) {
+        throw new BadRequestException('No active organization unit found for tenant');
+      }
+      resolvedOrgUnitId = firstOrg.id;
+    }
+
     // Generate asset code: e.g., AST-000042
-    const assetCode = await this.numberGen.next(dto.tenantId, 'asset', dto.orgUnitId);
+    const assetCode = await this.numberGen.next(dto.tenantId, 'asset', resolvedOrgUnitId);
 
     const asset = await this.prisma.asset.create({
       data: {
         tenant_id: dto.tenantId,
-        org_unit_id: dto.orgUnitId,
+        org_unit_id: resolvedOrgUnitId,
         asset_type_code: dto.assetTypeCode,
         asset_code: assetCode,
         name: dto.name ?? null,
@@ -78,7 +91,7 @@ export class AssetService {
 
     await this.audit.log({
       tenantId: dto.tenantId,
-      orgUnitId: dto.orgUnitId,
+      orgUnitId: resolvedOrgUnitId,
       userId,
       module: 'assets',
       entityType: 'Asset',
@@ -95,7 +108,7 @@ export class AssetService {
    */
   async list(
     tenantId: string,
-    orgUnitId: number,
+    orgUnitId: number | null,
     accessScope: string,
     filters?: {
       type?: string;
@@ -105,16 +118,22 @@ export class AssetService {
       skip?: number;
     },
   ) {
-    const orgUnitIds = accessScope === 'child_org_units'
-      ? await this.hierarchy.getDescendantBranchIds(tenantId, orgUnitId)
-      : [orgUnitId];
+    let orgUnitIds: number[] | null = null;
+    if (orgUnitId != null && accessScope !== 'all_org_units') {
+      orgUnitIds =
+        accessScope === 'child_org_units'
+          ? await this.hierarchy.getDescendantBranchIds(tenantId, orgUnitId)
+          : [orgUnitId];
+    }
 
     return this.prisma.asset.findMany({
       where: {
         tenant_id: tenantId,
-        org_unit_id: { in: orgUnitIds },
+        ...(orgUnitIds != null && { org_unit_id: { in: orgUnitIds } }),
         is_deleted: false,
-        ...(filters?.type && { asset_type_code: filters.type }),
+        ...(filters?.type && {
+          asset_type_code: { in: filters.type.split(',').map((s) => s.trim()) },
+        }),
         ...(filters?.zoneId && { zone_id: filters.zoneId }),
         ...(filters?.search && {
           OR: [
@@ -128,9 +147,112 @@ export class AssetService {
         images: true,
       },
       orderBy: { created_at: 'desc' },
-      take: filters?.take ?? 50,
+      take: filters?.take ?? 100,
       skip: filters?.skip ?? 0,
     });
+  }
+
+  async getHistory(tenantId: string, id: number) {
+    const asset = await this.findOne(tenantId, id);
+    const [inspections, auditRows] = await Promise.all([
+      this.prisma.fieldInspection.findMany({
+        where: { tenant_id: tenantId, asset_id: id },
+        orderBy: { inspected_at: 'desc' },
+        take: 30,
+      }),
+      this.audit.getEntityHistory(tenantId, 'Asset', id.toString(), 40),
+    ]);
+
+    return {
+      asset,
+      inspections,
+      audit_logs: auditRows.map((a) => ({
+        ...a,
+        id: a.id.toString(),
+      })),
+    };
+  }
+
+  async logConditionOrRepair(
+    tenantId: string,
+    id: number,
+    body: {
+      conditionRating?: number;
+      isOperational?: boolean;
+      actionType?: string;
+      summary: string;
+      costInr?: number;
+      inspectorNotes?: string;
+      checklistResults?: Record<string, any>;
+    },
+    userId: number,
+  ) {
+    const existing = await this.findOne(tenantId, id);
+    const nextRating =
+      body.conditionRating != null
+        ? Math.max(1, Math.min(5, Math.round(body.conditionRating)))
+        : existing.condition_rating ?? 5;
+    const nextOperational = body.isOperational ?? existing.is_operational;
+    const prevCustom =
+      existing.custom_data && typeof existing.custom_data === 'object'
+        ? (existing.custom_data as Record<string, any>)
+        : {};
+
+    const updatedCustom: Record<string, any> = {
+      ...prevCustom,
+      last_maintenance_action: body.actionType ?? 'condition_update',
+      last_repair_summary: body.summary,
+      last_maintained_at: new Date().toISOString(),
+      ...(body.costInr != null && { last_repair_cost_inr: body.costInr }),
+    };
+
+    const updated = await this.prisma.asset.update({
+      where: { id },
+      data: {
+        condition_rating: nextRating,
+        is_operational: nextOperational,
+        custom_data: updatedCustom as any,
+      },
+      include: { images: true },
+    });
+
+    const inspection = await this.prisma.fieldInspection.create({
+      data: {
+        tenant_id: tenantId,
+        org_unit_id: existing.org_unit_id,
+        inspector_user_id: userId,
+        asset_id: id,
+        checklist_results: (body.checklistResults ?? {
+          action_type: body.actionType ?? 'condition_update',
+          summary: body.summary,
+          cost_inr: body.costInr ?? 0,
+        }) as any,
+        overall_score: nextRating * 20,
+        remarks: body.inspectorNotes ?? body.summary,
+      },
+    });
+
+    await this.audit.log({
+      tenantId,
+      orgUnitId: existing.org_unit_id,
+      userId,
+      module: 'assets',
+      entityType: 'Asset',
+      entityId: id.toString(),
+      action: body.actionType ?? 'repair_logged',
+      beforeValue: {
+        condition_rating: existing.condition_rating,
+        is_operational: existing.is_operational,
+      },
+      afterValue: {
+        condition_rating: nextRating,
+        is_operational: nextOperational,
+        summary: body.summary,
+        cost_inr: body.costInr ?? null,
+      },
+    });
+
+    return { asset: updated, inspection };
   }
 
   async findOne(tenantId: string, id: number) {

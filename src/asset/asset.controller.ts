@@ -40,16 +40,13 @@ export class AssetController {
   constructor(private readonly service: AssetService) {}
 
   @Post()
+  @Authorize({ module: 'core', permissions: ['assets.write'] })
   create(@Req() req: AuthenticatedRequest, @Body() dto: CreateAssetDto) {
-    const orgUnitId = dto.orgUnitId ?? req.user.org_unit_id;
-    if (!orgUnitId) {
-      throw new BadRequestException('Branch ID is required');
-    }
     return this.service.create(
       {
         ...dto,
         tenantId: req.user.tenant_id,
-        orgUnitId,
+        orgUnitId: dto.orgUnitId ?? req.user.org_unit_id ?? undefined,
       },
       req.user.id,
     );
@@ -60,12 +57,19 @@ export class AssetController {
     @Req() req: AuthenticatedRequest,
     @Query('type') type?: string,
     @Query('zoneId') zoneId?: string,
+    @Query('orgUnitId') orgUnitIdQuery?: string,
     @Query('search') search?: string,
     @Query('take') take?: string,
     @Query('skip') skip?: string,
   ) {
-    const orgUnitId = req.user.org_unit_id;
-    if (!orgUnitId) {
+    const parsedOrg = orgUnitIdQuery ? parseInt(orgUnitIdQuery, 10) : NaN;
+    const orgUnitId = !isNaN(parsedOrg) ? parsedOrg : req.user.org_unit_id;
+    const isAdminWide =
+      req.user.role === 'super_admin' ||
+      req.user.role === 'tenant_admin' ||
+      req.user.access_scope === 'all_org_units';
+
+    if (!orgUnitId && !isAdminWide) {
       throw new BadRequestException('Your account has no branch context');
     }
     const t = take ? parseInt(take, 10) : undefined;
@@ -73,7 +77,7 @@ export class AssetController {
 
     return this.service.list(
       req.user.tenant_id,
-      orgUnitId,
+      orgUnitId ?? null,
       req.user.access_scope,
       {
         type,
@@ -85,12 +89,45 @@ export class AssetController {
     );
   }
 
+  @Get(':id/history')
+  getHistory(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.service.getHistory(req.user.tenant_id, id);
+  }
+
+  @Post(':id/condition')
+  @Authorize({ module: 'core', permissions: ['assets.write'] })
+  logConditionOrRepair(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body()
+    body: {
+      conditionRating?: number;
+      isOperational?: boolean;
+      actionType?: string;
+      summary: string;
+      costInr?: number;
+      inspectorNotes?: string;
+      checklistResults?: Record<string, any>;
+    },
+  ) {
+    return this.service.logConditionOrRepair(
+      req.user.tenant_id,
+      id,
+      body,
+      req.user.id,
+    );
+  }
+
   @Get(':id')
   findOne(@Req() req: AuthenticatedRequest, @Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(req.user.tenant_id, id);
   }
 
   @Put(':id')
+  @Authorize({ module: 'core', permissions: ['assets.write'] })
   update(
     @Req() req: AuthenticatedRequest,
     @Param('id', ParseIntPipe) id: number,
@@ -100,6 +137,7 @@ export class AssetController {
   }
 
   @Delete(':id')
+  @Authorize({ module: 'core', permissions: ['assets.delete'] })
   remove(@Req() req: AuthenticatedRequest, @Param('id', ParseIntPipe) id: number) {
     return this.service.softDelete(req.user.tenant_id, id, req.user.id);
   }

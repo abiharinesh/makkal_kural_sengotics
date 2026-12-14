@@ -50,6 +50,7 @@ class _AppScaffoldState extends State<AppScaffold> {
       route == '/pole-management';
   static bool _isSolidWasteRoute(String route) =>
       route.startsWith('/municipality/solid-waste');
+  static bool _isFacilitiesRoute(String route) => route.startsWith('/facilities');
 
   @override
   void initState() {
@@ -63,6 +64,9 @@ class _AppScaffoldState extends State<AppScaffold> {
     }
     if (_isSolidWasteRoute(widget.currentRoute)) {
       _expandedNavGroups.add('/municipality/solid-waste');
+    }
+    if (_isFacilitiesRoute(widget.currentRoute)) {
+      _expandedNavGroups.add('/facilities');
     }
   }
 
@@ -80,6 +84,10 @@ class _AppScaffoldState extends State<AppScaffold> {
     if (_isSolidWasteRoute(widget.currentRoute) &&
         !_isSolidWasteRoute(oldWidget.currentRoute)) {
       _expandedNavGroups.add('/municipality/solid-waste');
+    }
+    if (_isFacilitiesRoute(widget.currentRoute) &&
+        !_isFacilitiesRoute(oldWidget.currentRoute)) {
+      _expandedNavGroups.add('/facilities');
     }
   }
 
@@ -755,6 +763,15 @@ class _AppScaffoldState extends State<AppScaffold> {
     ('/municipality/solid-waste/attendance', 'Crew Attendance'),
   ];
 
+  static const _facilitiesSubRoutes = [
+    ('/facilities', 'All Facilities'),
+    ('/facilities/parks', 'Public Parks'),
+    ('/facilities/bus-stands', 'Bus Stands & Parking'),
+    ('/facilities/halls-offices', 'Govt Offices & Halls'),
+    ('/facilities/markets', 'Public Markets'),
+    ('/facilities/condition-history', 'Condition & Repair History'),
+  ];
+
   void _toggleNavGroup(String key) {
     setState(() {
       if (_expandedNavGroups.contains(key)) {
@@ -813,6 +830,19 @@ class _AppScaffoldState extends State<AppScaffold> {
             subRoutes: _solidWasteSubRoutes,
             onToggleExpand: () =>
                 _toggleNavGroup('/municipality/solid-waste'),
+          ),
+        );
+      } else if (s.route == '/facilities') {
+        widgets.add(
+          _ExpandableNavItem(
+            icon: s.icon,
+            label: s.label,
+            inSection: _isFacilitiesRoute(widget.currentRoute),
+            expanded: _expandedNavGroups.contains('/facilities'),
+            accentColor: roleAccent,
+            currentRoute: widget.currentRoute,
+            subRoutes: _facilitiesSubRoutes,
+            onToggleExpand: () => _toggleNavGroup('/facilities'),
           ),
         );
       } else {

@@ -103,6 +103,7 @@ const SCREENS = [
   { key: 'water_supply', route: '/water',                     group_key: G.WORKS, label_en: 'Water Supply',      label_ta: 'குடிநீர் வழங்கல்',  icon: 'water_drop_rounded',       module: 'water_supply_mgmt', permission_code: 'water_supply.read' },
   { key: 'solid_waste',  route: '/municipality/solid-waste',  group_key: G.WORKS, label_en: 'Solid Waste',       label_ta: 'திடக்கழிவு',        icon: 'delete_outline_rounded',   module: 'solid_waste_mgmt',  permission_code: 'solid_waste.read' },
   { key: 'public_health',route: '/municipality/health',       group_key: G.WORKS, label_en: 'Public Health',     label_ta: 'பொது சுகாதாரம்',    icon: 'medical_services_rounded', module: 'public_health',     permission_code: 'public_health.read' },
+  { key: 'public_facilities', route: '/facilities',          group_key: G.WORKS, label_en: 'Public Facilities', label_ta: 'பொது வசதிகள்',       icon: 'park_rounded',             module: 'core',              permission_code: 'assets.read' },
   { key: 'inspections',  route: '/inspections',               group_key: G.WORKS, label_en: 'Field Inspections', label_ta: 'கள ஆய்வு',          icon: 'checklist_rtl_rounded',    module: 'core',              permission_code: 'inspections.read' },
   { key: 'zones',        route: '/zone-management',           group_key: G.WORKS, label_en: 'Zone Management',   label_ta: 'மண்டலங்கள்',        icon: 'map_rounded',              module: 'zone_management',   permission_code: 'zones.read' },
 
@@ -178,7 +179,7 @@ const S = {
   voice_agent: ['voice_agent'],
   revenue: ['property_tax', 'trade_licences', 'licence_renewals', 'markets', 'asset_rental', 'ad_campaigns'],
   regulatory: ['building_permits', 'vital_events', 'certificates'],
-  works: ['poles', 'water_supply', 'solid_waste', 'public_health', 'inspections', 'zones'],
+  works: ['poles', 'water_supply', 'solid_waste', 'public_health', 'public_facilities', 'inspections', 'zones'],
   procurement: ['tenders', 'contractors', 'vendor_portal'],
   workforce: ['field_workforce', 'employees'],
   insights: ['insights', 'audit_logs'],

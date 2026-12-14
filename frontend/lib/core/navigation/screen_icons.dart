@@ -43,6 +43,7 @@ const Map<String, IconData> kScreenIcons = {
   'map_rounded': Icons.map_rounded,
   'medical_services_rounded': Icons.medical_services_rounded,
   'menu_book_outlined': Icons.menu_book_outlined,
+  'park_rounded': Icons.park_rounded,
   'people_rounded': Icons.people_rounded,
   'plumbing_rounded': Icons.plumbing_rounded,
   'record_voice_over_rounded': Icons.record_voice_over_rounded,

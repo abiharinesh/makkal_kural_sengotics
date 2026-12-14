@@ -86,6 +86,7 @@ import 'package:makkal_kural/features/modules/dms/presentation/dms_explorer_scre
 import 'package:makkal_kural/features/modules/audit/presentation/audit_log_inspector_screen.dart';
 import 'package:makkal_kural/features/modules/solid_waste/presentation/screens/solid_waste_screen.dart';
 import 'package:makkal_kural/features/modules/municipality/presentation/public_health_screen.dart';
+import 'package:makkal_kural/features/modules/facilities/presentation/public_facilities_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_list_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_detail_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_form_screen.dart';
@@ -814,6 +815,36 @@ GoRouter createRouter(AuthBloc authBloc) {
             path: '/municipality/health',
             builder: (context, state) => const PublicHealthScreen(),
           ),
+          GoRoute(
+            path: '/facilities',
+            builder: (context, state) =>
+                const PublicFacilitiesScreen(initialIndex: 0),
+          ),
+          GoRoute(
+            path: '/facilities/parks',
+            builder: (context, state) =>
+                const PublicFacilitiesScreen(initialIndex: 1),
+          ),
+          GoRoute(
+            path: '/facilities/bus-stands',
+            builder: (context, state) =>
+                const PublicFacilitiesScreen(initialIndex: 2),
+          ),
+          GoRoute(
+            path: '/facilities/halls-offices',
+            builder: (context, state) =>
+                const PublicFacilitiesScreen(initialIndex: 3),
+          ),
+          GoRoute(
+            path: '/facilities/markets',
+            builder: (context, state) =>
+                const PublicFacilitiesScreen(initialIndex: 4),
+          ),
+          GoRoute(
+            path: '/facilities/condition-history',
+            builder: (context, state) =>
+                const PublicFacilitiesScreen(initialIndex: 5),
+          ),
 
           // Phase 11 — Building Permits & Plan Approval
           GoRoute(
@@ -1016,6 +1047,18 @@ String _getTitle(String location) {
       return 'Solid Waste — Crew Attendance';
     case '/municipality/health':
       return 'Public Health & Sanitation';
+    case '/facilities':
+      return 'Public Facilities & Civic Assets';
+    case '/facilities/parks':
+      return 'Public Parks Maintenance';
+    case '/facilities/bus-stands':
+      return 'Bus Stands & Parking Facilities';
+    case '/facilities/halls-offices':
+      return 'Govt Offices & Community Halls';
+    case '/facilities/markets':
+      return 'Public Market Hygiene';
+    case '/facilities/condition-history':
+      return 'Asset Condition & Repair History';
     case '/municipality/building-permits':
       return 'Building Permits';
     case '/municipality/building-permits/new':
