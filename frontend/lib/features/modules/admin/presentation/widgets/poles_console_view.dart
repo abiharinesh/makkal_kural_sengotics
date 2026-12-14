@@ -203,16 +203,29 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
       final helplineHtml =
           tpl.showHelpline ? '<div class="footer">${tpl.footerText}</div>' : '';
       cardsHtml.writeln('''
-        <div class="sticker">
-          <div class="hdr">${tpl.headerText}</div>
-          <div class="sub">${tpl.subtextEn}</div>
-          <div class="subta">${tpl.subtextTa}</div>
-          <img class="qr" src="data:image/png;base64,$b64" />
-          $badgeHtml
-          $helplineHtml
+        <div class="cut-cell">
+          <div class="sticker">
+            <div class="hdr">${tpl.headerText}</div>
+            <div class="sub">${tpl.subtextEn}</div>
+            <div class="subta">${tpl.subtextTa}</div>
+            <img class="qr" src="data:image/png;base64,$b64" />
+            $badgeHtml
+            $helplineHtml
+          </div>
         </div>
       ''');
     }
+
+    final isSingle = poles.length == 1;
+    final gridCols = poles.length == 1
+        ? 'minmax(0, 95mm)'
+        : poles.length == 2
+            ? 'repeat(2, minmax(0, 82mm))'
+            : 'repeat(3, 1fr)';
+    final qrSize = isSingle ? '52mm' : '34mm';
+    final hdrSize = isSingle ? '14px' : '10.5px';
+    final subSize = isSingle ? '12px' : '9.5px';
+    final badgeSize = isSingle ? '12.5px' : '9.5px';
 
     final html = '''<!DOCTYPE html>
 <html>
@@ -220,35 +233,84 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
 <meta charset="utf-8" />
 <title>Makkal Kural A4 QR Sticker Sheet</title>
 <style>
-  @page { size: A4 portrait; margin: 10mm; }
-  body { font-family: Arial, sans-serif; margin: 0; padding: 8px; background: #fff; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @page { size: A4 portrait; margin: 0; }
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #0F172A;
+  }
+  .a4-sheet {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0 auto;
+    padding: 12mm;
+  }
+  .sheet-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #E2E8F0;
+    padding-bottom: 4mm;
+    margin-bottom: 6mm;
+    font-size: 10px;
+    color: #64748B;
+  }
+  .sheet-title { font-weight: 700; color: #0F172A; font-size: 11px; }
+  .grid {
+    display: grid;
+    grid-template-columns: $gridCols;
+    justify-content: center;
+    gap: 5mm;
+  }
+  .cut-cell {
+    border: 1px dashed #CBD5E1;
+    border-radius: 6px;
+    padding: 2.5mm;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
   .sticker {
     border: 2px solid $accent;
     border-radius: 10px;
     background: $bg;
-    padding: 12px 10px;
+    padding: ${isSingle ? '8mm 6mm' : '4mm 3mm'};
     text-align: center;
-    page-break-inside: avoid;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
   }
-  .hdr { font-size: 11px; font-weight: 800; color: $accent; letter-spacing: 0.4px; }
-  .sub { font-size: 10px; color: #334155; margin-top: 3px; font-weight: 600; }
-  .subta { font-size: 9.5px; color: #64748B; margin-top: 2px; }
-  .qr { width: 130px; height: 130px; margin: 10px auto; display: block; }
+  .hdr { font-size: $hdrSize; font-weight: 800; color: $accent; letter-spacing: 0.4px; line-height: 1.2; }
+  .sub { font-size: $subSize; color: #334155; margin-top: 3px; font-weight: 600; }
+  .subta { font-size: $subSize; color: #64748B; margin-top: 2px; }
+  .qr { width: $qrSize; height: $qrSize; margin: 4mm auto; display: block; }
   .badge {
     display: inline-block;
     background: #CCFBF1;
     color: $accent;
-    font-size: 10px;
+    font-size: $badgeSize;
     font-weight: 800;
-    padding: 4px 10px;
+    padding: 3px 10px;
     border-radius: 999px;
   }
-  .footer { font-size: 9.5px; color: #475569; margin-top: 6px; font-weight: 600; }
+  .footer { font-size: $subSize; color: #475569; margin-top: 5px; font-weight: 600; }
 </style>
 </head>
 <body>
-  <div class="grid">${cardsHtml.toString()}</div>
+  <div class="a4-sheet">
+    <div class="sheet-bar">
+      <span class="sheet-title">${widget.orgName} — Street Light QR Stickers</span>
+      <span>${poles.length} ${poles.length == 1 ? 'Pole' : 'Poles'} • A4 Print Sheet</span>
+    </div>
+    <div class="grid">${cardsHtml.toString()}</div>
+  </div>
 </body>
 </html>''';
 
