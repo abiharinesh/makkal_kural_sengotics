@@ -42,12 +42,22 @@ class _AppScaffoldState extends State<AppScaffold> {
   final GlobalKey _notificationIconKey = GlobalKey();
   final GlobalKey _mailIconKey = GlobalKey();
   final Set<String> _collapsedGroups = <String>{};
-  bool _waterSubExpanded = true;
+  late bool _waterSubExpanded;
 
   @override
   void initState() {
     super.initState();
     _topSearchController = TextEditingController();
+    _waterSubExpanded = widget.currentRoute.startsWith('/water');
+  }
+
+  @override
+  void didUpdateWidget(covariant AppScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentRoute.startsWith('/water') &&
+        !oldWidget.currentRoute.startsWith('/water')) {
+      _waterSubExpanded = true;
+    }
   }
 
   @override
@@ -709,16 +719,13 @@ class _AppScaffoldState extends State<AppScaffold> {
     final widgets = <Widget>[];
     for (final s in specs) {
       if (s.route == '/water') {
-        final isMainActive = widget.currentRoute == '/water';
         final inWaterSection = widget.currentRoute.startsWith('/water');
-        final expanded = _waterSubExpanded || inWaterSection;
         widgets.add(
           _WaterSupplyNavItem(
             icon: s.icon,
             label: s.label,
-            isMainActive: isMainActive,
             inWaterSection: inWaterSection,
-            expanded: expanded,
+            expanded: _waterSubExpanded,
             accentColor: roleAccent,
             currentRoute: widget.currentRoute,
             onToggleExpand: () =>
@@ -1366,7 +1373,6 @@ class _NavItem extends StatelessWidget {
 class _WaterSupplyNavItem extends StatelessWidget {
   final IconData icon;
   final String label;
-  final bool isMainActive;
   final bool inWaterSection;
   final bool expanded;
   final Color accentColor;
@@ -1376,7 +1382,6 @@ class _WaterSupplyNavItem extends StatelessWidget {
   const _WaterSupplyNavItem({
     required this.icon,
     required this.label,
-    required this.isMainActive,
     required this.inWaterSection,
     required this.expanded,
     required this.accentColor,
@@ -1385,6 +1390,7 @@ class _WaterSupplyNavItem extends StatelessWidget {
   });
 
   static const _subRoutes = [
+    ('/water', 'Unified Console'),
     ('/water/pipeline-grid', 'Pipeline Grid'),
     ('/water/tanks', 'Tanks & Borewells'),
     ('/water/flow-logs', 'Flow Logs'),
@@ -1403,21 +1409,14 @@ class _WaterSupplyNavItem extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
-              onTap: () {
-                if (Scaffold.of(context).isDrawerOpen) {
-                  Navigator.of(context).pop();
-                }
-                context.go('/water');
-              },
+              onTap: onToggleExpand,
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 9.5),
                 decoration: BoxDecoration(
-                  color: isMainActive
-                      ? accentColor
-                      : inWaterSection
-                          ? accentColor.withValues(alpha: 0.14)
-                          : Colors.transparent,
+                  color: inWaterSection
+                      ? accentColor.withValues(alpha: 0.14)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Row(
@@ -1425,11 +1424,7 @@ class _WaterSupplyNavItem extends StatelessWidget {
                     Icon(
                       icon,
                       size: 18,
-                      color: isMainActive
-                          ? Colors.white
-                          : inWaterSection
-                              ? accentColor
-                              : AppTheme.sidebarMuted,
+                      color: inWaterSection ? accentColor : AppTheme.sidebarMuted,
                     ),
                     const SizedBox(width: 11),
                     Expanded(
@@ -1439,27 +1434,19 @@ class _WaterSupplyNavItem extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13.5,
-                          fontWeight: (isMainActive || inWaterSection)
+                          fontWeight: inWaterSection
                               ? FontWeight.w600
                               : FontWeight.w500,
-                          color: isMainActive
-                              ? Colors.white
-                              : AppTheme.sidebarText,
+                          color: AppTheme.sidebarText,
                         ),
                       ),
                     ),
-                    InkWell(
-                      onTap: onToggleExpand,
-                      borderRadius: BorderRadius.circular(4),
-                      child: Icon(
-                        expanded
-                            ? Icons.keyboard_arrow_down_rounded
-                            : Icons.keyboard_arrow_right_rounded,
-                        size: 16,
-                        color: isMainActive
-                            ? Colors.white
-                            : AppTheme.sidebarMuted,
-                      ),
+                    Icon(
+                      expanded
+                          ? Icons.keyboard_arrow_down_rounded
+                          : Icons.keyboard_arrow_right_rounded,
+                      size: 16,
+                      color: inWaterSection ? accentColor : AppTheme.sidebarMuted,
                     ),
                   ],
                 ),
@@ -1487,7 +1474,17 @@ class _WaterSupplyNavItem extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 2),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(8),
-                    onTap: () {
+                    onTap: () async {
+                      if (currentRoute == sub.$1) {
+                        if (Scaffold.of(context).isDrawerOpen) {
+                          Navigator.of(context).pop();
+                        }
+                        return;
+                      }
+                      final canLeave =
+                          await NavGuard.instance.confirmLeave(context);
+                      if (!canLeave) return;
+                      if (!context.mounted) return;
                       if (Scaffold.of(context).isDrawerOpen) {
                         Navigator.of(context).pop();
                       }

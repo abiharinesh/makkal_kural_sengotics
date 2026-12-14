@@ -581,7 +581,7 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
 
   Widget _buildSubNavTabs(int pendingCaptures) {
     final tabs = [
-      (0, 'All Modules', '/water'),
+      (0, 'Unified Console', '/water'),
       (1, 'Pipeline Grid', '/water/pipeline-grid'),
       (2, 'Tanks & Borewells', '/water/tanks'),
       (3, 'Flow Logs', '/water/flow-logs'),
