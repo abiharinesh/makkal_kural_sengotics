@@ -85,7 +85,6 @@ import 'package:makkal_kural/features/modules/admin/presentation/screens/designa
 import 'package:makkal_kural/features/modules/dms/presentation/dms_explorer_screen.dart';
 import 'package:makkal_kural/features/modules/audit/presentation/audit_log_inspector_screen.dart';
 import 'package:makkal_kural/features/modules/solid_waste/presentation/screens/solid_waste_screen.dart';
-import 'package:makkal_kural/features/modules/municipality/presentation/public_health_screen.dart';
 import 'package:makkal_kural/features/modules/facilities/presentation/public_facilities_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_list_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_detail_screen.dart';
@@ -812,10 +811,6 @@ GoRouter createRouter(AuthBloc authBloc) {
             builder: (context, state) => const SolidWasteScreen(initialIndex: 3),
           ),
           GoRoute(
-            path: '/municipality/health',
-            builder: (context, state) => const PublicHealthScreen(),
-          ),
-          GoRoute(
             path: '/facilities',
             builder: (context, state) =>
                 const PublicFacilitiesScreen(initialIndex: 0),
@@ -1045,8 +1040,6 @@ String _getTitle(String location) {
       return 'Solid Waste — Routes & Rounds';
     case '/municipality/solid-waste/attendance':
       return 'Solid Waste — Crew Attendance';
-    case '/municipality/health':
-      return 'Public Health & Sanitation';
     case '/facilities':
       return 'Public Facilities & Civic Assets';
     case '/facilities/parks':
