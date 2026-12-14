@@ -521,14 +521,16 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
             const SizedBox(height: 12),
             _buildSubNavTabs(faultyCount),
             const SizedBox(height: 16),
-            _buildKpiRow(
-              totalCount: totalCount,
-              activeCount: activeCount,
-              uptimePct: uptimePct,
-              faultyCount: faultyCount,
-              totalOpenComplaints: totalOpenComplaints,
-              mappedPct: mappedPct,
-            ),
+            if (_activeView == 0) ...[
+              _buildKpiRow(
+                totalCount: totalCount,
+                activeCount: activeCount,
+                uptimePct: uptimePct,
+                faultyCount: faultyCount,
+                totalOpenComplaints: totalOpenComplaints,
+                mappedPct: mappedPct,
+              ),
+            ],
             if (widget.errorMessage != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -551,6 +553,27 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                   child: CircularProgressIndicator(color: _teal),
                 ),
               )
+            else if (_activeView == 1)
+              _buildGisMapOnlyView(
+                all: all,
+                filtered: filtered,
+                selected: selected,
+                activeCount: activeCount,
+                faultyCount: faultyCount,
+                gpsMapped: gpsMapped,
+                mappedPct: mappedPct,
+              )
+            else if (_activeView == 2)
+              _buildFaultyOutagesView(
+                all: all,
+                filtered: filtered,
+                activeCount: activeCount,
+                uptimePct: uptimePct,
+                faultyCount: faultyCount,
+                totalOpenComplaints: totalOpenComplaints,
+              )
+            else if (_activeView == 3)
+              _buildQrSheetsView(filtered: filtered)
             else if (_mapFullWidth) ...[
               _buildRightColumn(
                 filtered: filtered,
@@ -1583,447 +1606,1532 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
   }) {
     final visiblePins = filtered.take(6).toList();
     final sel = selected ?? (visiblePins.isNotEmpty ? visiblePins.first : null);
-    final selFaulty = sel != null ? _isFaulty(sel) : false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Ward Pole GIS Map
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        _buildWardGisMapCard(
+          visiblePins: visiblePins,
+          sel: sel,
+          mapHeight: _mapFullWidth ? 320 : 255,
+          allowSplitToggle: true,
+        ),
+        if (sel != null) ...[
+          const SizedBox(height: 16),
+          _buildSelectedPoleDetailsCard(sel),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildWardGisMapCard({
+    required List<PoleModel> visiblePins,
+    required PoleModel? sel,
+    required double mapHeight,
+    required bool allowSplitToggle,
+  }) {
+    final selFaulty = sel != null ? _isFaulty(sel) : false;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              const Row(
                 children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.map_outlined, size: 17, color: _teal),
-                      SizedBox(width: 7),
-                      Text(
-                        'Ward Pole GIS Map',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: _textPrimary,
+                  Icon(Icons.map_outlined, size: 17, color: _teal),
+                  SizedBox(width: 7),
+                  Text(
+                    'Ward Pole GIS Map',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: _textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  Text(
+                    '${visiblePins.length} Nodes Plotted',
+                    style: const TextStyle(fontSize: 12, color: _textMuted),
+                  ),
+                  if (allowSplitToggle) ...[
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () =>
+                          setState(() => _mapFullWidth = !_mapFullWidth),
+                      borderRadius: BorderRadius.circular(7),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _canvas,
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: _border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _mapFullWidth
+                                  ? Icons.close_fullscreen_rounded
+                                  : Icons.open_in_full_rounded,
+                              size: 13,
+                              color: _textSecondary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _mapFullWidth ? 'Split View' : 'Full Width',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: _textPrimary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            height: mapHeight,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F6F9),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _border),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Transform.scale(
+                      scale: _mapZoom,
+                      child: CustomPaint(painter: _PoleGridPainter()),
+                    ),
                   ),
-                  Row(
-                    children: [
-                      const Text(
-                        'Central Grid',
-                        style: TextStyle(fontSize: 12, color: _textMuted),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
                       ),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () =>
-                            setState(() => _mapFullWidth = !_mapFullWidth),
-                        borderRadius: BorderRadius.circular(7),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
+                      decoration: BoxDecoration(
+                        color: _surface.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: _border),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, size: 7, color: _teal),
+                          SizedBox(width: 5),
+                          Text(
+                            'Active',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
                           ),
-                          decoration: BoxDecoration(
-                            color: _canvas,
-                            borderRadius: BorderRadius.circular(7),
-                            border: Border.all(color: _border),
+                          SizedBox(width: 10),
+                          Icon(Icons.circle, size: 7, color: _red),
+                          SizedBox(width: 5),
+                          Text(
+                            'Faulty',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _mapFullWidth
-                                    ? Icons.close_fullscreen_rounded
-                                    : Icons.open_in_full_rounded,
-                                size: 13,
-                                color: _textSecondary,
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 12,
+                    top: 12,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: _surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: _border),
+                      ),
+                      child: Column(
+                        children: [
+                          InkWell(
+                            onTap: () => setState(
+                              () =>
+                                  _mapZoom = (_mapZoom + 0.15).clamp(0.85, 1.5),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.add, size: 15),
+                            ),
+                          ),
+                          const Divider(height: 1, color: _border),
+                          InkWell(
+                            onTap: () => setState(
+                              () =>
+                                  _mapZoom = (_mapZoom - 0.15).clamp(0.85, 1.5),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.remove, size: 15),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  for (int i = 0; i < visiblePins.length; i++)
+                    _buildMapMarker(visiblePins[i], i, sel?.id),
+                  if (sel != null)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _surface.withValues(alpha: 0.97),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.08),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        'Pole ${sel.poleNumber ?? '#${sel.id}'}',
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: _textPrimary,
+                                        ),
+                                      ),
+                                      _pill(
+                                        'Keypad ${sel.keypadId ?? 'N/A'}',
+                                        _indigoSoft,
+                                        _indigo,
+                                      ),
+                                      _statusPillWithDot(selFaulty),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.location_on_outlined,
+                                        size: 13,
+                                        color: _textMuted,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          '${(sel.latitude ?? 11.0086).toStringAsFixed(4)}° N, ${(sel.longitude ?? 76.9510).toStringAsFixed(4)}° E${sel.landmarks.isNotEmpty ? ' • ${sel.landmarks.first}' : ''}',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: _textMuted,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                _mapFullWidth ? 'Split View' : 'Full Width',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: _textPrimary,
+                            ),
+                            const SizedBox(width: 12),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: () => _openSingleQrPopup(sel),
+                                  icon: const Icon(
+                                    Icons.qr_code_2_rounded,
+                                    size: 15,
+                                  ),
+                                  label: const Text(
+                                    'View QR',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: _teal,
+                                    backgroundColor: _surface,
+                                    side: const BorderSide(color: _border),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                                if (widget.onDispatchElectrician != null) ...[
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    onPressed: () =>
+                                        widget.onDispatchElectrician!(sel),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _teal,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 9,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Dispatch Electrician',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectedPoleDetailsCard(PoleModel sel) {
+    final selFaulty = _isFaulty(sel);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.info_outline_rounded,
+                      size: 17, color: _textSecondary),
+                  SizedBox(width: 7),
+                  Text(
+                    'Selected Pole Details',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: _textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              _statusPillWithDot(selFaulty),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _detailBlock(
+                  'POLE & KEYPAD',
+                  '${sel.poleNumber ?? '#${sel.id}'} • Keypad ${sel.keypadId ?? 'N/A'}',
+                ),
+              ),
+              Expanded(
+                child: _detailBlock(
+                  'GPS COORDINATES',
+                  sel.latitude != null && sel.longitude != null
+                      ? '${sel.latitude!.toStringAsFixed(4)}, ${sel.longitude!.toStringAsFixed(4)}'
+                      : 'Not set',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _detailBlock(
+            'LANDMARKS',
+            sel.landmarks.isNotEmpty
+                ? sel.landmarks.join(', ')
+                : 'No landmarks tagged',
+          ),
+          const SizedBox(height: 12),
+          _detailBlock(
+            'LINKED COMPLAINTS',
+            sel.complaintsCount > 0
+                ? '${sel.complaintsCount} total (${_openComplaintsCount(sel)} open)'
+                : '0 linked complaints',
+            valueColor: _openComplaintsCount(sel) > 0 ? _red : null,
+          ),
+          if (widget.onEditPole != null || widget.onDeletePole != null) ...[
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (widget.onEditPole != null)
+                  OutlinedButton.icon(
+                    onPressed: () => widget.onEditPole!(sel),
+                    icon: const Icon(Icons.edit_outlined, size: 15),
+                    label: const Text('Edit Pole'),
+                  ),
+                if (widget.onDeletePole != null) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => widget.onDeletePole!(sel),
+                    icon: const Icon(Icons.delete_outline,
+                        size: 15, color: _red),
+                    label: const Text(
+                      'Delete',
+                      style: TextStyle(color: _red),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ── VIEW 1: DEDICATED GIS POLE MAP ────────────────────────────────────────
+  Widget _buildGisMapOnlyView({
+    required List<PoleModel> all,
+    required List<PoleModel> filtered,
+    required PoleModel? selected,
+    required int activeCount,
+    required int faultyCount,
+    required int gpsMapped,
+    required int mappedPct,
+  }) {
+    final visiblePins = filtered.take(12).toList();
+    final sel = selected ?? (visiblePins.isNotEmpty ? visiblePins.first : null);
+    final unmappedCount = (all.length - gpsMapped).clamp(0, all.length);
+
+    final cards = [
+      _kpiCard(
+        label: 'GPS MAPPED POLES',
+        value: '$gpsMapped',
+        icon: Icons.my_location_rounded,
+        iconColor: _teal,
+        trailing: _pill('$mappedPct% coverage', _mintSoft, _teal),
+      ),
+      _kpiCard(
+        label: 'ACTIVE GRID NODES',
+        value: '$activeCount',
+        icon: Icons.cell_tower_rounded,
+        iconColor: _teal,
+        trailing: const Text(
+          'Online telemetry',
+          style: TextStyle(fontSize: 12, color: _textMuted),
+        ),
+      ),
+      _kpiCard(
+        label: 'FAULTY GIS ALERTS',
+        value: '$faultyCount',
+        icon: Icons.location_off_outlined,
+        iconColor: _red,
+        trailing: _pill(
+          faultyCount == 0 ? 'All clear' : '$faultyCount flagged',
+          faultyCount == 0 ? _mintSoft : _redSoft,
+          faultyCount == 0 ? _teal : _red,
+        ),
+      ),
+      _kpiCard(
+        label: 'MISSING GPS',
+        value: '$unmappedCount',
+        icon: Icons.edit_location_alt_outlined,
+        iconColor: _indigo,
+        trailing: Text(
+          'Of ${all.length} total',
+          style: const TextStyle(fontSize: 12, color: _textMuted),
+        ),
+      ),
+    ];
+
+    final locatorCard = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'GIS Ward Pole Locator',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: _textPrimary,
+                ),
+              ),
+              Text(
+                '${filtered.length} poles',
+                style: const TextStyle(fontSize: 12, color: _textMuted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'No poles match the current filter.',
+                style: TextStyle(fontSize: 13, color: _textMuted),
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: filtered.length,
+                separatorBuilder: (_, __) =>
+                    const Divider(height: 1, color: _border),
+                itemBuilder: (context, idx) {
+                  final p = filtered[idx];
+                  final isSel = sel?.id == p.id;
+                  final faulty = _isFaulty(p);
+                  return InkWell(
+                    onTap: () => setState(() => _selectedPoleId = p.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      color: isSel ? _mintRow : Colors.transparent,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_rounded,
+                            size: 16,
+                            color: faulty ? _red : _teal,
                           ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.poleNumber ?? '#${p.id}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  p.landmarks.isNotEmpty
+                                      ? p.landmarks.join(', ')
+                                      : 'Coordinates: ${p.latitude?.toStringAsFixed(4) ?? '—'}, ${p.longitude?.toStringAsFixed(4) ?? '—'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: _textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _statusPillWithDot(faulty),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 900) {
+              return Row(
+                children: [
+                  for (int i = 0; i < cards.length; i++) ...[
+                    Expanded(child: cards[i]),
+                    if (i < cards.length - 1) const SizedBox(width: 12),
+                  ],
+                ],
+              );
+            }
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: cards.map((c) => SizedBox(width: 240, child: c)).toList(),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 980;
+            final mapCard = _buildWardGisMapCard(
+              visiblePins: visiblePins,
+              sel: sel,
+              mapHeight: 470,
+              allowSplitToggle: false,
+            );
+            final rightPane = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (sel != null) ...[
+                  _buildSelectedPoleDetailsCard(sel),
+                  const SizedBox(height: 16),
+                ],
+                locatorCard,
+              ],
+            );
+            if (wide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 7, child: mapCard),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 5, child: rightPane),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                mapCard,
+                const SizedBox(height: 16),
+                rightPane,
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  // ── VIEW 2: FAULTY & OUTAGES DISPATCH QUEUE ───────────────────────────────
+  Widget _buildFaultyOutagesView({
+    required List<PoleModel> all,
+    required List<PoleModel> filtered,
+    required int activeCount,
+    required int uptimePct,
+    required int faultyCount,
+    required int totalOpenComplaints,
+  }) {
+    final faultyList = filtered.where(_isFaulty).toList();
+    final wardBuckets = <String, ({int total, int active, int faulty})>{};
+    for (final p in all) {
+      final ward = p.landmarks.isNotEmpty ? p.landmarks.first : 'Unassigned';
+      final prev = wardBuckets[ward] ?? (total: 0, active: 0, faulty: 0);
+      final f = _isFaulty(p);
+      wardBuckets[ward] = (
+        total: prev.total + 1,
+        active: prev.active + (f ? 0 : 1),
+        faulty: prev.faulty + (f ? 1 : 0),
+      );
+    }
+    final wardEntries = wardBuckets.entries.toList()
+      ..sort((a, b) => b.value.faulty.compareTo(a.value.faulty));
+
+    final kpis = [
+      _kpiCard(
+        label: 'FAULTY POLES',
+        value: '$faultyCount',
+        icon: Icons.bolt_rounded,
+        iconColor: _red,
+        trailing: _pill(
+          faultyCount == 0 ? 'Zero outages' : 'Dispatch required',
+          faultyCount == 0 ? _mintSoft : _redSoft,
+          faultyCount == 0 ? _teal : _red,
+        ),
+      ),
+      _kpiCard(
+        label: 'OPEN COMPLAINTS',
+        value: '$totalOpenComplaints',
+        icon: Icons.report_problem_outlined,
+        iconColor: _red,
+        trailing: const Text(
+          'Linked to poles',
+          style: TextStyle(fontSize: 12, color: _textMuted),
+        ),
+      ),
+      _kpiCard(
+        label: 'FLEET UPTIME',
+        value: '$uptimePct%',
+        icon: Icons.verified_outlined,
+        iconColor: _teal,
+        trailing: _pill('$activeCount active', _mintSoft, _teal),
+      ),
+      _kpiCard(
+        label: 'WARDS MONITORED',
+        value: '${wardEntries.length}',
+        icon: Icons.apartment_rounded,
+        iconColor: _indigo,
+        trailing: Text(
+          '${all.length} total poles',
+          style: const TextStyle(fontSize: 12, color: _textMuted),
+        ),
+      ),
+    ];
+
+    final outageQueueCard = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 18, color: _red),
+                  SizedBox(width: 8),
+                  Text(
+                    'Outage Dispatch Queue',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: _textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              _pill(
+                '${faultyList.length} Faulty',
+                faultyList.isEmpty ? _mintSoft : _redSoft,
+                faultyList.isEmpty ? _teal : _red,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Poles reporting active citizen faults or lamp outages requiring electrician dispatch.',
+            style: TextStyle(fontSize: 12.5, color: _textMuted),
+          ),
+          const SizedBox(height: 16),
+          if (faultyList.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+              decoration: BoxDecoration(
+                color: _mintRow,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _tealSoft),
+              ),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 38,
+                    color: _teal,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'All Monitored Street Lights Operational',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: _textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${all.length} poles online at $uptimePct% uptime with 0 active outages.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12.5, color: _textSecondary),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => context.go('/poles'),
+                        icon: const Icon(Icons.list_alt_rounded, size: 16),
+                        label: const Text('Inspect Full Pole Console'),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () => context.go('/complaints'),
+                        icon: const Icon(Icons.support_agent_rounded, size: 16),
+                        label: const Text('View Complaints Log'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _teal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
                         ),
                       ),
                     ],
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Container(
-                height: _mapFullWidth ? 320 : 255,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F6F9),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _border),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Stack(
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: faultyList.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, idx) {
+                final p = faultyList[idx];
+                final open = _openComplaintsCount(p);
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _canvas,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _redSoft),
+                  ),
+                  child: Row(
                     children: [
-                      Positioned.fill(
-                        child: Transform.scale(
-                          scale: _mapZoom,
-                          child: CustomPaint(painter: _PoleGridPainter()),
-                        ),
-                      ),
-                      // Legend pill
-                      Positioned(
-                        left: 12,
-                        top: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _surface.withValues(alpha: 0.95),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: _border),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.circle, size: 7, color: _teal),
-                              SizedBox(width: 5),
-                              Text(
-                                'Active',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: _textPrimary,
-                                ),
-                              ),
-                              SizedBox(width: 10),
-                              Icon(Icons.circle, size: 7, color: _red),
-                              SizedBox(width: 5),
-                              Text(
-                                'Faulty',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: _textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      // Zoom controls
-                      Positioned(
-                        right: 12,
-                        top: 12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: _surface,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: _border),
-                          ),
-                          child: Column(
-                            children: [
-                              InkWell(
-                                onTap: () => setState(
-                                  () => _mapZoom =
-                                      (_mapZoom + 0.15).clamp(0.85, 1.5),
-                                ),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(6),
-                                  child: Icon(Icons.add, size: 15),
-                                ),
-                              ),
-                              const Divider(height: 1, color: _border),
-                              InkWell(
-                                onTap: () => setState(
-                                  () => _mapZoom =
-                                      (_mapZoom - 0.15).clamp(0.85, 1.5),
-                                ),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(6),
-                                  child: Icon(Icons.remove, size: 15),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      for (int i = 0; i < visiblePins.length; i++)
-                        _buildMapMarker(visiblePins[i], i, sel?.id),
-                      if (sel != null)
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 12,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _surface.withValues(alpha: 0.97),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: _border),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Row(
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          Text(
-                                            'Pole ${sel.poleNumber ?? '#${sel.id}'}',
-                                            style: const TextStyle(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: _textPrimary,
-                                            ),
-                                          ),
-                                          _pill(
-                                            'Keypad ${sel.keypadId ?? 'N/A'}',
-                                            _indigoSoft,
-                                            _indigo,
-                                          ),
-                                          _statusPillWithDot(selFaulty),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.location_on_outlined,
-                                            size: 13,
-                                            color: _textMuted,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: Text(
-                                              '${(sel.latitude ?? 11.0086).toStringAsFixed(4)}° N, ${(sel.longitude ?? 76.9510).toStringAsFixed(4)}° E${sel.landmarks.isNotEmpty ? ' • ${sel.landmarks.first}' : ''}',
-                                              style: const TextStyle(
-                                                fontSize: 11.5,
-                                                color: _textMuted,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                Text(
+                                  p.poleNumber ?? '#${p.id}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: _textPrimary,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Row(
+                                _pill(
+                                  'Keypad ${p.keypadId ?? 'N/A'}',
+                                  _indigoSoft,
+                                  _indigo,
+                                ),
+                                _pill('$open Open Issue(s)', _redSoft, _red),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              p.landmarks.isNotEmpty
+                                  ? p.landmarks.join(', ')
+                                  : 'Location coordinates: ${p.latitude?.toStringAsFixed(4) ?? '—'}, ${p.longitude?.toStringAsFixed(4) ?? '—'}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: _textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: () => _openSingleQrPopup(p),
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 15),
+                        label: const Text('QR'),
+                      ),
+                      if (widget.onDispatchElectrician != null) ...[
+                        const SizedBox(width: 8),
+                        ElevatedButton.icon(
+                          onPressed: () => widget.onDispatchElectrician!(p),
+                          icon: const Icon(Icons.engineering_rounded, size: 15),
+                          label: const Text('Dispatch'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _red,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+
+    final wardHealthCard = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Ward-Wise Street Light Health',
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: _textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Operational uptime and outage breakdown grouped by ward/area.',
+            style: TextStyle(fontSize: 12, color: _textMuted),
+          ),
+          const SizedBox(height: 14),
+          if (wardEntries.isEmpty)
+            const Text(
+              'No ward data available.',
+              style: TextStyle(fontSize: 13, color: _textMuted),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: wardEntries.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              itemBuilder: (context, idx) {
+                final entry = wardEntries[idx];
+                final s = entry.value;
+                final pct = s.total == 0
+                    ? 100
+                    : ((s.active / s.total) * 100).round();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            entry.key,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: _textPrimary,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${s.active}/${s.total} active • $pct%',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: s.faulty > 0 ? _red : _teal,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: s.total == 0 ? 1.0 : s.active / s.total,
+                        minHeight: 7,
+                        backgroundColor: _redSoft,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          s.faulty > 0 ? _red : _teal,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 900) {
+              return Row(
+                children: [
+                  for (int i = 0; i < kpis.length; i++) ...[
+                    Expanded(child: kpis[i]),
+                    if (i < kpis.length - 1) const SizedBox(width: 12),
+                  ],
+                ],
+              );
+            }
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: kpis.map((c) => SizedBox(width: 240, child: c)).toList(),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 980;
+            if (wide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 7, child: outageQueueCard),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 5, child: wardHealthCard),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                outageQueueCard,
+                const SizedBox(height: 16),
+                wardHealthCard,
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  // ── VIEW 3: QR SHEETS & LIVE A4 STICKER STUDIO ───────────────────────────
+  Widget _buildQrSheetsView({required List<PoleModel> filtered}) {
+    final tpl = QrStickerTemplateStore.instance.current;
+    final selectedPoles =
+        filtered.where((p) => _checkedPoleIds.contains(p.id)).toList();
+
+    final toolbar = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _pill(
+                '${selectedPoles.length} of ${filtered.length} Poles Selected',
+                _tealSoft,
+                _teal,
+              ),
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  _checkedPoleIds.addAll(filtered.map((p) => p.id));
+                }),
+                icon: const Icon(Icons.select_all_rounded, size: 16),
+                label: const Text('Select All Filtered'),
+              ),
+              TextButton.icon(
+                onPressed: () => setState(_checkedPoleIds.clear),
+                icon: const Icon(Icons.deselect_rounded, size: 16),
+                label: const Text('Clear'),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => context.go('/settings/document-templates'),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: const Text('Customize Template'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _textPrimary,
+                  side: const BorderSide(color: _border),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: selectedPoles.isEmpty
+                    ? null
+                    : () => _openQrSheetDialog(selectedPoles),
+                icon: const Icon(Icons.preview_rounded, size: 16),
+                label: const Text('Modal Preview'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _teal,
+                  side: const BorderSide(color: _teal),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: selectedPoles.isEmpty
+                    ? null
+                    : () => _printA4Sheet(selectedPoles),
+                icon: const Icon(Icons.print_rounded, size: 16),
+                label: Text('Print A4 Sheet (${selectedPoles.length})'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _teal,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final selectorCard = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Batch Pole Selector',
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: _textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Check poles to include on the printable A4 QR sticker sheet.',
+            style: TextStyle(fontSize: 12, color: _textMuted),
+          ),
+          const SizedBox(height: 12),
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'No poles match the current filter.',
+                style: TextStyle(fontSize: 13, color: _textMuted),
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filtered.length,
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, color: _border),
+              itemBuilder: (context, idx) {
+                final p = filtered[idx];
+                final checked = _checkedPoleIds.contains(p.id);
+                return InkWell(
+                  onTap: () => setState(() {
+                    if (checked) {
+                      _checkedPoleIds.remove(p.id);
+                    } else {
+                      _checkedPoleIds.add(p.id);
+                    }
+                  }),
+                  child: Container(
+                    color: checked ? _mintRow : Colors.transparent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Checkbox(
+                          value: checked,
+                          activeColor: _teal,
+                          onChanged: (v) => setState(() {
+                            if (v == true) {
+                              _checkedPoleIds.add(p.id);
+                            } else {
+                              _checkedPoleIds.remove(p.id);
+                            }
+                          }),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    p.poleNumber ?? '#${p.id}',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: _textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _pill(
+                                    'Keypad ${p.keypadId ?? 'N/A'}',
+                                    _indigoSoft,
+                                    _indigo,
+                                  ),
+                                ],
+                              ),
+                              if (p.landmarks.isNotEmpty)
+                                Text(
+                                  p.landmarks.join(', '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: _textMuted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Single Sticker & PNG Export',
+                          onPressed: () => _openSingleQrPopup(p),
+                          icon: const Icon(
+                            Icons.qr_code_2_rounded,
+                            size: 18,
+                            color: _teal,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+
+    final liveA4PreviewCard = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Live A4 Printable Sticker Sheet Preview',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: _textPrimary,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Click any sticker below to export as high-resolution PNG.',
+                    style: TextStyle(fontSize: 12, color: _textMuted),
+                  ),
+                ],
+              ),
+              _pill('${selectedPoles.length} Stickers', _indigoSoft, _indigo),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _border, width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: selectedPoles.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(
+                      child: Text(
+                        'Select one or more poles on the left to preview A4 QR stickers.',
+                        style: TextStyle(fontSize: 13, color: _textMuted),
+                      ),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '${widget.orgName} — Street Light QR Stickers',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'A4 Sheet • ${selectedPoles.length} Stickers',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: _textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 16, color: _border),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: selectedPoles.map((p) {
+                          final poleNum = p.poleNumber ?? '#${p.id}';
+                          final qrUrl =
+                              'https://makkalkural.sengotics.com/public/report/${p.id}';
+                          final accent = tpl.accentColor;
+                          return InkWell(
+                            onTap: () => _openSingleQrPopup(p),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              width: 168,
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tpl.backgroundColor,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: accent, width: 1.5),
+                                ),
+                                child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    OutlinedButton.icon(
-                                      onPressed: () =>
-                                          _openSingleQrPopup(sel),
-                                      icon: const Icon(
-                                        Icons.qr_code_2_rounded,
-                                        size: 15,
-                                      ),
-                                      label: const Text(
-                                        'View QR',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: _teal,
-                                        backgroundColor: _surface,
-                                        side: const BorderSide(color: _border),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 9,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
+                                    Text(
+                                      tpl.headerText,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: accent,
                                       ),
                                     ),
-                                    if (widget.onDispatchElectrician !=
-                                        null) ...[
-                                      const SizedBox(width: 8),
-                                      ElevatedButton(
-                                        onPressed: () =>
-                                            widget.onDispatchElectrician!(sel),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: _teal,
-                                          foregroundColor: Colors.white,
-                                          elevation: 0,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 9,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(8),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      tpl.subtextEn,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: _textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      tpl.subtextTa,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 8,
+                                        color: _textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    QrImageView(
+                                      data: qrUrl,
+                                      size: 86,
+                                      backgroundColor: tpl.backgroundColor,
+                                      eyeStyle: QrEyeStyle(
+                                        eyeShape: tpl.eyeShape == 'circle'
+                                            ? QrEyeShape.circle
+                                            : QrEyeShape.square,
+                                        color: const Color(0xFF0F172A),
+                                      ),
+                                      dataModuleStyle: QrDataModuleStyle(
+                                        dataModuleShape:
+                                            tpl.dataShape == 'circle'
+                                                ? QrDataModuleShape.circle
+                                                : QrDataModuleShape.square,
+                                        color: const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    if (tpl.showPoleBadge) ...[
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: accent.withValues(alpha: 0.14),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          'POLE NUMBER: $poleNum',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: accent,
                                           ),
                                         ),
-                                        child: const Text(
-                                          'Dispatch Electrician',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                      ),
+                                    ],
+                                    if (tpl.showHelpline) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        tpl.footerText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 8,
+                                          color: _textMuted,
                                         ),
                                       ),
                                     ],
                                   ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        }).toList(),
+                      ),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (sel != null) ...[
-          const SizedBox(height: 16),
-          // Selected Pole Details
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.info_outline_rounded,
-                            size: 17, color: _textSecondary),
-                        SizedBox(width: 7),
-                        Text(
-                          'Selected Pole Details',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: _textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    _statusPillWithDot(selFaulty),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _detailBlock(
-                        'POLE & KEYPAD',
-                        '${sel.poleNumber ?? '#${sel.id}'} • Keypad ${sel.keypadId ?? 'N/A'}',
-                      ),
-                    ),
-                    Expanded(
-                      child: _detailBlock(
-                        'GPS COORDINATES',
-                        sel.latitude != null && sel.longitude != null
-                            ? '${sel.latitude!.toStringAsFixed(4)}, ${sel.longitude!.toStringAsFixed(4)}'
-                            : 'Not set',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _detailBlock(
-                  'LANDMARKS',
-                  sel.landmarks.isNotEmpty
-                      ? sel.landmarks.join(', ')
-                      : 'No landmarks tagged',
-                ),
-                const SizedBox(height: 12),
-                _detailBlock(
-                  'LINKED COMPLAINTS',
-                  sel.complaintsCount > 0
-                      ? '${sel.complaintsCount} total (${_openComplaintsCount(sel)} open)'
-                      : '0 linked complaints',
-                  valueColor: _openComplaintsCount(sel) > 0 ? _red : null,
-                ),
-                if (widget.onEditPole != null ||
-                    widget.onDeletePole != null) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (widget.onEditPole != null)
-                        OutlinedButton.icon(
-                          onPressed: () => widget.onEditPole!(sel),
-                          icon: const Icon(Icons.edit_outlined, size: 15),
-                          label: const Text('Edit Pole'),
-                        ),
-                      if (widget.onDeletePole != null) ...[
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: () => widget.onDeletePole!(sel),
-                          icon: const Icon(Icons.delete_outline,
-                              size: 15, color: _red),
-                          label: const Text(
-                            'Delete',
-                            style: TextStyle(color: _red),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ],
-            ),
           ),
         ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        toolbar,
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 980;
+            if (wide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 5, child: selectorCard),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 7, child: liveA4PreviewCard),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                selectorCard,
+                const SizedBox(height: 16),
+                liveA4PreviewCard,
+              ],
+            );
+          },
+        ),
       ],
     );
   }
 
   Widget _buildMapMarker(PoleModel p, int index, int? selectedId) {
     const offsets = [
-      Offset(0.26, 0.24),
-      Offset(0.50, 0.42),
+      Offset(0.24, 0.22),
+      Offset(0.50, 0.40),
       Offset(0.76, 0.20),
-      Offset(0.68, 0.56),
-      Offset(0.20, 0.52),
+      Offset(0.70, 0.54),
+      Offset(0.20, 0.50),
       Offset(0.45, 0.16),
+      Offset(0.84, 0.38),
+      Offset(0.35, 0.60),
+      Offset(0.14, 0.34),
+      Offset(0.62, 0.28),
+      Offset(0.54, 0.58),
+      Offset(0.82, 0.58),
     ];
     final pos = offsets[index % offsets.length];
     final faulty = _isFaulty(p);
