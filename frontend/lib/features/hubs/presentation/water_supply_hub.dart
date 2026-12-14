@@ -58,6 +58,10 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
   bool _logIsPipeline = true;
   int? _selectedCaptureId;
   final Map<int, bool> _localPumpOverrides = {};
+  String _pipelineFilter = 'All'; // All, DI, CI, HDPE, Leak Alert
+  String _tankFilter = 'All'; // All, OHT, Sump/Borewell, Low < 25%
+  String _flowFilter = 'All'; // All, Breach, Normal
+  String _approvalFilter = 'All'; // All, pending, approved, rejected
 
   @override
   void initState() {
@@ -241,6 +245,235 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
     } catch (e) {
       _showSnack('Reject failed: $e', isError: true);
     }
+  }
+
+  Future<void> _deletePipeline(Map<String, dynamic> p) async {
+    final id = p['id'] as int?;
+    if (id == null) return;
+    final name = p['name']?.toString() ?? 'Pipeline #$id';
+    try {
+      await _repo.deletePipeline(id);
+      _showSnack('Removed pipeline "$name".');
+      await _loadData(forceRefresh: true);
+    } catch (e) {
+      _showSnack('Failed to delete pipeline: $e', isError: true);
+    }
+  }
+
+  void _openFlowLogModal() {
+    final flowCtrl = TextEditingController();
+    final pressCtrl = TextEditingController();
+    int? assetId = _selectedAssetIdForLog;
+    bool isPipe = _logIsPipeline;
+    if (assetId == null) {
+      if (_pipelines.isNotEmpty && _pipelines.first['id'] is int) {
+        assetId = _pipelines.first['id'] as int;
+        isPipe = true;
+      } else if (_tanks.isNotEmpty && _tanks.first['id'] is int) {
+        assetId = _tanks.first['id'] as int;
+        isPipe = false;
+      }
+    }
+    final options = <(bool isPipe, int id, String label)>[
+      for (final p in _pipelines)
+        if (p['id'] is int)
+          (true, p['id'] as int, p['name']?.toString() ?? 'Pipeline #${p['id']}'),
+      for (final t in _tanks)
+        if (t['id'] is int)
+          (false, t['id'] as int, t['name']?.toString() ?? 'Tank #${t['id']}'),
+    ];
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Log Flow & Pressure Reading'),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (options.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    initialValue: assetId != null
+                        ? '${isPipe ? 'p' : 't'}_$assetId'
+                        : null,
+                    isExpanded: true,
+                    decoration: _inputDeco('Asset / Pipeline'),
+                    items: options
+                        .map((o) => DropdownMenuItem<String>(
+                              value: '${o.$1 ? 'p' : 't'}_${o.$2}',
+                              child: Text(o.$3, overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val == null) return;
+                      final parts = val.split('_');
+                      setDlg(() {
+                        isPipe = parts[0] == 'p';
+                        assetId = int.tryParse(parts[1]);
+                      });
+                    },
+                  ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: flowCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: _inputDeco('Flow Rate (L/s) * e.g. 6.5'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: pressCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: _inputDeco('Pressure (bar) * e.g. 2.6'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final flow = double.tryParse(flowCtrl.text.trim());
+                final press = double.tryParse(pressCtrl.text.trim());
+                if (flow == null || press == null || assetId == null) {
+                  _showSnack(
+                    'Enter valid Flow Rate and Pressure values.',
+                    isError: true,
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop();
+                try {
+                  await _repo.createFlowLog({
+                    if (isPipe) 'pipeline_id': assetId,
+                    if (!isPipe) 'tank_id': assetId,
+                    'flow_rate_lps': flow,
+                    'pressure_bar': press,
+                  });
+                  _showSnack(
+                    press < 1.5
+                        ? 'Pressure < 1.5 bar logged — leak_alert & High-urgency Complaint created!'
+                        : 'Flow reading logged successfully.',
+                  );
+                  await _loadData(forceRefresh: true);
+                } catch (e) {
+                  _showSnack('Failed to submit reading: $e', isError: true);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _teal,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Submit Reading'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openSubmitCaptureModal({String defaultType = 'overhead_tank'}) {
+    final nameCtrl = TextEditingController();
+    final matCtrl = TextEditingController(text: 'HDPE');
+    final diaCtrl = TextEditingController(text: '200');
+    String selectedType = defaultType;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(
+            defaultType == 'overhead_tank'
+                ? 'Submit Tank / Borewell Field Capture'
+                : 'Submit Infrastructure Field Capture',
+          ),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: selectedType,
+                  decoration: _inputDeco('Asset Type'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'overhead_tank',
+                      child: Text('Overhead Tank (OHT)'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'borewell',
+                      child: Text('Borewell Pump'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'valve',
+                      child: Text('Sluice / Gate Valve'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'main_pipeline',
+                      child: Text('Main Pipeline Extension'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => selectedType = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: _inputDeco('Location / Asset Description *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: matCtrl,
+                  decoration: _inputDeco('Material (DI / CI / HDPE / RCC)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: diaCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: _inputDeco('Diameter / Capacity Spec'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final comment = nameCtrl.text.trim();
+                if (comment.isEmpty) return;
+                Navigator.of(ctx).pop();
+                try {
+                  await _repo.submitCapturedAsset({
+                    'type': selectedType,
+                    'org_unit_id': _orgUnitId,
+                    'latitude': 11.0168,
+                    'longitude': 76.9558,
+                    'material': matCtrl.text.trim(),
+                    'diameter_mm': double.tryParse(diaCtrl.text.trim()) ?? 200,
+                    'comment': comment,
+                  });
+                  _showSnack('Submitted field capture for Commissioner review.');
+                  await _loadData(forceRefresh: true);
+                } catch (e) {
+                  _showSnack('Submission failed: $e', isError: true);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _teal,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Submit Capture'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _openAddAssetModal() {
@@ -428,14 +661,20 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
   }
 
   Widget _buildHeader(int pendingCaptures) {
-    final subtitleTitle = _activeTab == 0
-        ? 'Water Supply Management (Unified Console)'
-        : 'Water Supply Management';
-    final primaryBtnLabel = _activeTab == 2
-        ? 'Add Tank / Borewell'
-        : _activeTab == 3
-            ? 'Log Flow Reading'
-            : 'Add Water Asset';
+    final subtitleTitle = switch (_activeTab) {
+      0 => 'Water Supply Management — Unified Console',
+      1 => 'Pipeline Grid & Gate Valve Network',
+      2 => 'Overhead Tanks & Borewells Monitor',
+      3 => 'Chronological Flow & Pressure Telemetry',
+      _ => 'Infrastructure Approvals & GIS Review',
+    };
+    final primaryBtnLabel = switch (_activeTab) {
+      1 => 'Add Pipeline Line',
+      2 => 'Add Tank / Borewell',
+      3 => 'Log Flow Reading',
+      4 => 'Submit Field Capture',
+      _ => 'Add Water Asset',
+    };
 
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -551,9 +790,17 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
               ),
             ),
             ElevatedButton.icon(
-              onPressed: _activeTab == 3
-                  ? () {}
-                  : _openAddAssetModal,
+              onPressed: () {
+                if (_activeTab == 3) {
+                  _openFlowLogModal();
+                } else if (_activeTab == 2) {
+                  _openSubmitCaptureModal(defaultType: 'overhead_tank');
+                } else if (_activeTab == 4) {
+                  _openSubmitCaptureModal(defaultType: 'valve');
+                } else {
+                  _openAddAssetModal();
+                }
+              },
               icon: const Icon(Icons.add_rounded, size: 17),
               label: Text(
                 primaryBtnLabel,
@@ -733,15 +980,225 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
     );
   }
 
+  Widget _filterBar({
+    required List<String> options,
+    required String active,
+    required ValueChanged<String> onSelect,
+  }) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: options.map((opt) {
+        final isSel = active == opt;
+        return InkWell(
+          onTap: () => onSelect(opt),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: isSel ? _tealSoft : _surface,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: isSel ? _teal : _border),
+            ),
+            child: Text(
+              opt,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: isSel ? _teal : _textSecondary,
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 1: PIPELINE GRID
+  // TAB 1: PIPELINE GRID & GATE VALVES
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildPipelineGridTab() {
-    final pipes = _filteredPipelines;
+    final allPipes = _filteredPipelines;
+    final pipes = allPipes.where((p) {
+      if (_pipelineFilter == 'All') return true;
+      if (_pipelineFilter == 'Leak Alert') return p['status'] == 'leak_alert';
+      return (p['material']?.toString().toUpperCase() ?? '') == _pipelineFilter;
+    }).toList();
     final valves = _valves;
-    final leakCount = pipes.where((p) => p['status'] == 'leak_alert').length;
+    final leakCount = allPipes.where((p) => p['status'] == 'leak_alert').length;
     final openValves = valves.where((v) => v['status'] == 'open').length;
+
+    final matCounts = <String, int>{};
+    for (final p in allPipes) {
+      final m = (p['material']?.toString() ?? 'HDPE').toUpperCase();
+      matCounts[m] = (matCounts[m] ?? 0) + 1;
+    }
+
+    final gateValvesCard = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Gate & Sluice Valve Control Matrix',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: _textPrimary,
+                ),
+              ),
+              _pill('$openValves/${valves.length} Open', _tealSoft, _teal),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (valves.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'No valves registered for this municipality.',
+                style: TextStyle(fontSize: 13, color: _textMuted),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: valves.map((v) {
+                final isOpen = (v['status']?.toString() ?? 'open') == 'open';
+                final numStr = v['valve_number']?.toString() ?? 'V-${v['id']}';
+                final vType = v['type']?.toString() ?? 'Gate Valve';
+                return Container(
+                  width: 210,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _canvas,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isOpen ? _tealSoft : _redBorder,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              numStr,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: _textPrimary,
+                              ),
+                            ),
+                            Text(
+                              vType,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: _textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            _pill(
+                              isOpen ? 'OPEN' : 'CLOSED',
+                              isOpen ? _mintSoft : _redSoft,
+                              isOpen ? _teal : _red,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: isOpen,
+                        activeTrackColor: _teal,
+                        onChanged: (_) => _toggleValve(v),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+
+    final materialBreakdownCard = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Network Material & Diameter Summary',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: _textPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (matCounts.isEmpty)
+            const Text(
+              'No pipeline materials recorded.',
+              style: TextStyle(fontSize: 13, color: _textMuted),
+            )
+          else
+            ...matCounts.entries.map((e) {
+              final ratio = allPipes.isEmpty ? 0.0 : e.value / allPipes.length;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          e.key,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: _textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${e.value} line${e.value == 1 ? '' : 's'} (${(ratio * 100).round()}%)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: _textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 7,
+                        backgroundColor: _surfaceMuted,
+                        valueColor: const AlwaysStoppedAnimation(_teal),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -749,8 +1206,8 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
         _kpiRow([
           _kpiCard(
             label: 'TOTAL PIPELINES',
-            value: '${pipes.length}',
-            trailing: _pill('${pipes.length - leakCount} Active', _mintSoft, _teal),
+            value: '${allPipes.length}',
+            trailing: _pill('${allPipes.length - leakCount} Active', _mintSoft, _teal),
           ),
           _kpiCard(
             label: 'LEAK ALERTS',
@@ -765,28 +1222,52 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
           ),
           _kpiCard(
             label: 'NETWORK COVERAGE',
-            value: '${(pipes.length * 2.8).toStringAsFixed(1)} km',
+            value: '${(allPipes.length * 2.8).toStringAsFixed(1)} km',
             trailing: const Text('DI / CI / HDPE', style: TextStyle(fontSize: 12, color: _textMuted)),
           ),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        _filterBar(
+          options: const ['All', 'DI', 'CI', 'HDPE', 'Leak Alert'],
+          active: _pipelineFilter,
+          onSelect: (v) => setState(() => _pipelineFilter = v),
+        ),
+        const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 980;
-            final mapCard = _buildGisMapCard(pipes, _tanks, valves);
-            final tableCard = _buildPipelinesAndValvesCard(pipes, valves);
+            final leftCol = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildGisMapCard(pipes, _tanks, valves),
+                const SizedBox(height: 16),
+                gateValvesCard,
+              ],
+            );
+            final rightCol = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildPipelinesAndValvesCard(
+                  pipes,
+                  valves,
+                  allowDelete: true,
+                ),
+                const SizedBox(height: 16),
+                materialBreakdownCard,
+              ],
+            );
             if (wide) {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 55, child: mapCard),
+                  Expanded(flex: 55, child: leftCol),
                   const SizedBox(width: 16),
-                  Expanded(flex: 45, child: tableCard),
+                  Expanded(flex: 45, child: rightCol),
                 ],
               );
             }
             return Column(
-              children: [mapCard, const SizedBox(height: 16), tableCard],
+              children: [leftCol, const SizedBox(height: 16), rightCol],
             );
           },
         ),
@@ -799,22 +1280,31 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildTanksBorewellsTab() {
-    final tanks = _filteredTanks;
-    final avgFill = tanks.isEmpty
+    final allTanks = _filteredTanks;
+    final tanks = allTanks.where((t) {
+      if (_tankFilter == 'All') return true;
+      final tp = (t['type']?.toString() ?? '').toLowerCase();
+      final pct = (t['current_level_pct'] as num?)?.toDouble() ?? 100;
+      if (_tankFilter == 'Low < 25%') return pct < 25;
+      if (_tankFilter == 'Overhead Tanks') return tp.contains('overhead');
+      if (_tankFilter == 'Sumps & Borewells') return !tp.contains('overhead');
+      return true;
+    }).toList();
+    final avgFill = allTanks.isEmpty
         ? 0
-        : (tanks.fold<double>(
+        : (allTanks.fold<double>(
                   0,
                   (s, t) =>
                       s + ((t['current_level_pct'] as num?)?.toDouble() ?? 0),
                 ) /
-                tanks.length)
+                allTanks.length)
             .round();
-    final activePumps = tanks.where((t) {
+    final activePumps = allTanks.where((t) {
       final id = t['id'] as int? ?? 0;
       return _localPumpOverrides[id] ??
           ((t['pump_status']?.toString() ?? 'off').toLowerCase() == 'on');
     }).length;
-    final criticalTanks = tanks
+    final criticalTanks = allTanks
         .where((t) => ((t['current_level_pct'] as num?)?.toDouble() ?? 100) < 25)
         .length;
 
@@ -824,7 +1314,7 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
         _kpiRow([
           _kpiCard(
             label: 'TOTAL STORAGE ASSETS',
-            value: '${tanks.length}',
+            value: '${allTanks.length}',
             trailing: const Text(
               'OHT • Sump • Borewell',
               style: TextStyle(fontSize: 12, color: _textMuted),
@@ -842,7 +1332,7 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
             label: 'ACTIVE PUMPS',
             value: '$activePumps ON',
             trailing: Text(
-              '${tanks.length - activePumps} Standby / OFF',
+              '${allTanks.length - activePumps} Standby / OFF',
               style: const TextStyle(fontSize: 12, color: _textMuted),
             ),
           ),
@@ -856,7 +1346,13 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
             ),
           ),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        _filterBar(
+          options: const ['All', 'Overhead Tanks', 'Sumps & Borewells', 'Low < 25%'],
+          active: _tankFilter,
+          onSelect: (v) => setState(() => _tankFilter = v),
+        ),
+        const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, constraints) {
             final cols = constraints.maxWidth >= 1020
@@ -1037,6 +1533,7 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
                     _selectedAssetIdForLog = id;
                     _logIsPipeline = false;
                   });
+                  context.go('/water/flow-logs');
                 },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _textPrimary,
@@ -1064,20 +1561,26 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildFlowLogsTab() {
-    final logs = _filteredFlowLogs;
-    final avgPressure = logs.isEmpty
+    final allLogs = _filteredFlowLogs;
+    final logs = allLogs.where((l) {
+      final bar = (l['pressure_bar'] as num?)?.toDouble() ?? 2.0;
+      if (_flowFilter == 'Breach < 1.5 bar') return bar < 1.5;
+      if (_flowFilter == 'Normal') return bar >= 1.5;
+      return true;
+    }).toList();
+    final avgPressure = allLogs.isEmpty
         ? 0.0
-        : logs.fold<double>(
+        : allLogs.fold<double>(
               0,
               (s, l) => s + ((l['pressure_bar'] as num?)?.toDouble() ?? 0),
             ) /
-            logs.length;
-    final breaches = logs
+            allLogs.length;
+    final breaches = allLogs
         .where((l) => ((l['pressure_bar'] as num?)?.toDouble() ?? 2.0) < 1.5)
         .length;
-    final latestLpm = logs.isEmpty
+    final latestLpm = allLogs.isEmpty
         ? 0
-        : (((logs.first['flow_rate_lps'] as num?)?.toDouble() ?? 0) * 60).round();
+        : (((allLogs.first['flow_rate_lps'] as num?)?.toDouble() ?? 0) * 60).round();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1085,7 +1588,7 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
         _kpiRow([
           _kpiCard(
             label: 'LOGS TODAY',
-            value: '${logs.length}',
+            value: '${allLogs.length}',
             trailing: const Text(
               '(IoT + Operator)',
               style: TextStyle(fontSize: 12, color: _textMuted),
@@ -1125,7 +1628,13 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
             ),
           ),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        _filterBar(
+          options: const ['All', 'Breach < 1.5 bar', 'Normal'],
+          active: _flowFilter,
+          onSelect: (v) => setState(() => _flowFilter = v),
+        ),
+        const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 960;
@@ -1478,10 +1987,15 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildInfraApprovalsTab() {
-    final captures = _filteredCaptures;
-    final pending = captures.where((c) => c['status'] == 'pending').length;
-    final approved = captures.where((c) => c['status'] == 'approved').length;
-    final rejected = captures.where((c) => c['status'] == 'rejected').length;
+    final allCaptures = _filteredCaptures;
+    final captures = allCaptures.where((c) {
+      if (_approvalFilter == 'All') return true;
+      return (c['status']?.toString().toLowerCase() ?? 'pending') ==
+          _approvalFilter.toLowerCase();
+    }).toList();
+    final pending = allCaptures.where((c) => c['status'] == 'pending').length;
+    final approved = allCaptures.where((c) => c['status'] == 'approved').length;
+    final rejected = allCaptures.where((c) => c['status'] == 'rejected').length;
 
     Map<String, dynamic>? selected;
     for (final c in captures) {
@@ -1522,14 +2036,20 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
           ),
           _kpiCard(
             label: 'FIELD CAPTURES TOTAL',
-            value: '${captures.length}',
+            value: '${allCaptures.length}',
             trailing: const Text(
               'GPS-tagged captures',
               style: TextStyle(fontSize: 12, color: _textMuted),
             ),
           ),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        _filterBar(
+          options: const ['All', 'Pending', 'Approved', 'Rejected'],
+          active: _approvalFilter,
+          onSelect: (v) => setState(() => _approvalFilter = v),
+        ),
+        const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 960;
@@ -2109,8 +2629,9 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
 
   Widget _buildPipelinesAndValvesCard(
     List<Map<String, dynamic>> pipes,
-    List<Map<String, dynamic>> valves,
-  ) {
+    List<Map<String, dynamic>> valves, {
+    bool allowDelete = false,
+  }) {
     return Container(
       decoration: BoxDecoration(
         color: _surface,
@@ -2268,6 +2789,19 @@ class _WaterSupplyHubState extends State<WaterSupplyHub> {
                                   ),
                                 ),
                         ),
+                        if (allowDelete) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Delete Pipeline',
+                            onPressed: () => _deletePipeline(p),
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 16,
+                              color: _red,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
                       ],
                     ),
                   ),
