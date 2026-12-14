@@ -96,6 +96,9 @@ class SolidWasteRepository {
     int? zoneId,
     String? wardNumber,
     String? landmark,
+    String? rfidTagUid,
+    String? nfcTagId,
+    String? tagProtocol,
   }) async {
     final res = await _api.post('$_base/bins', data: {
       'bin_type': binType,
@@ -105,6 +108,11 @@ class SolidWasteRepository {
       if (zoneId != null) 'zone_id': zoneId,
       if (wardNumber != null && wardNumber.isNotEmpty) 'ward_number': wardNumber,
       if (landmark != null && landmark.isNotEmpty) 'landmark': landmark,
+      if (rfidTagUid != null && rfidTagUid.isNotEmpty)
+        'rfid_tag_uid': rfidTagUid,
+      if (nfcTagId != null && nfcTagId.isNotEmpty) 'nfc_tag_id': nfcTagId,
+      if (tagProtocol != null && tagProtocol.isNotEmpty)
+        'tag_protocol': tagProtocol,
     });
     return WasteBin.fromJson(res as Map<String, dynamic>);
   }
@@ -123,6 +131,8 @@ class SolidWasteRepository {
     String? remarks,
     double? latitude,
     double? longitude,
+    String scanMethod = 'MANUAL',
+    String? scannedTagUid,
   }) async {
     final res = await _api.post('$_base/bins/$binId/readings', data: {
       'fill_pct': fillPct,
@@ -130,8 +140,34 @@ class SolidWasteRepository {
       if (remarks != null && remarks.isNotEmpty) 'remarks': remarks,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
+      'scan_method': scanMethod,
+      if (scannedTagUid != null && scannedTagUid.isNotEmpty)
+        'scanned_tag_uid': scannedTagUid,
     });
     return BinReading.fromJson(res as Map<String, dynamic>);
+  }
+
+  Future<WasteBinDetail> lookupByTag(String tagUid) async {
+    final encoded = Uri.encodeComponent(tagUid.trim());
+    final res = await _api.get('$_base/bins/scan/$encoded', forceRefresh: true);
+    return WasteBinDetail.fromJson(res as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> submitTagScan({
+    required String tagUid,
+    String scanMethod = 'RFID',
+    int? fillPct,
+    bool emptied = true,
+    String? remarks,
+  }) async {
+    final res = await _api.post('$_base/bins/rfid-scan', data: {
+      'tag_uid': tagUid.trim(),
+      'scan_method': scanMethod,
+      'emptied': emptied,
+      if (fillPct != null) 'fill_pct': fillPct,
+      if (remarks != null && remarks.isNotEmpty) 'remarks': remarks,
+    });
+    return Map<String, dynamic>.from(res as Map);
   }
 
   // ── Routes ──────────────────────────────────────────────────────────────

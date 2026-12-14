@@ -10,6 +10,7 @@ import 'package:makkal_kural/core/widgets/app_error_state.dart';
 import 'package:makkal_kural/core/widgets/app_loading_state.dart';
 import 'package:makkal_kural/features/modules/solid_waste/data/models/solid_waste_models.dart';
 import 'package:makkal_kural/features/modules/solid_waste/data/solid_waste_repository.dart';
+import 'package:makkal_kural/features/modules/solid_waste/presentation/widgets/bin_qr_rfid_widgets.dart';
 
 /// Public bin register: a GIS map with fill-level pins, and the same bins as a
 /// worklist sorted fullest-first.
@@ -108,7 +109,19 @@ class _BinsPanelState extends State<BinsPanel> {
               )
             else
               ...bins.map(
-                (b) => _BinRow(bin: b, onTap: () => _openBin(b)),
+                (b) => _BinRow(
+                  bin: b,
+                  onTap: () => _openBin(b),
+                  onQrPressed: () => showBinQrRfidPopup(
+                    context,
+                    bin: b,
+                    repo: widget.repo,
+                    onChanged: () {
+                      _reload(force: true);
+                      widget.onChanged();
+                    },
+                  ),
+                ),
               ),
           ],
         );
@@ -329,8 +342,13 @@ class _BinMap extends StatelessWidget {
 class _BinRow extends StatelessWidget {
   final WasteBin bin;
   final VoidCallback onTap;
+  final VoidCallback onQrPressed;
 
-  const _BinRow({required this.bin, required this.onTap});
+  const _BinRow({
+    required this.bin,
+    required this.onTap,
+    required this.onQrPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -426,12 +444,18 @@ class _BinRow extends StatelessWidget {
                   ),
                   Text(
                     '${titleCase(bin.binType)} · ${bin.capacityLitres}L'
+                    '${bin.hasRfidTag ? ' · ${bin.rfidTagUid}' : ''}'
                     '${bin.lastEmptiedAt != null ? ' · emptied ${df.format(bin.lastEmptiedAt!)}' : ''}',
                     style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
                   ),
                 ],
               ),
             ),
+            BinQrIconButton(
+              onPressed: onQrPressed,
+              tooltip: 'QR Sticker & RFID Tag',
+            ),
+            const SizedBox(width: 6),
             Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted),
           ],
         ),

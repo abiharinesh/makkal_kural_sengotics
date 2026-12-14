@@ -28,6 +28,7 @@ import {
   ListTripsDto,
   MarkAttendanceDto,
   RecordReadingDto,
+  RecordTagScanDto,
   ReplaceStopsDto,
   StartTripDto,
   UpdateBinDto,
@@ -102,6 +103,18 @@ export class SolidWasteController {
       ...query,
       org_unit_id: this.scopeFor(req, query.org_unit_id),
     });
+  }
+
+  /** GET /api/solid-waste/bins/scan/:tagUid — lookup bin by RFID, NFC, QR, or bin code. */
+  @Get('bins/scan/:tagUid')
+  lookupBinByTag(@Req() req: AuthReq, @Param('tagUid') tagUid: string) {
+    return this.service.lookupBinByTag(req.user.tenant_id, tagUid);
+  }
+
+  /** POST /api/solid-waste/bins/rfid-scan — log RFID / NFC / QR scan verification & reading. */
+  @Post('bins/rfid-scan')
+  recordTagScan(@Req() req: AuthReq, @Body() dto: RecordTagScanDto) {
+    return this.service.recordTagScan(req.user.tenant_id, req.user.id, dto);
   }
 
   /** GET /api/solid-waste/bins/:id */

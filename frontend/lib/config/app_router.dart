@@ -811,6 +811,10 @@ GoRouter createRouter(AuthBloc authBloc) {
             builder: (context, state) => const SolidWasteScreen(initialIndex: 3),
           ),
           GoRoute(
+            path: '/municipality/solid-waste/tags',
+            builder: (context, state) => const SolidWasteScreen(initialIndex: 4),
+          ),
+          GoRoute(
             path: '/facilities',
             builder: (context, state) =>
                 const PublicFacilitiesScreen(initialIndex: 0),
@@ -1040,6 +1044,8 @@ String _getTitle(String location) {
       return 'Solid Waste — Routes & Rounds';
     case '/municipality/solid-waste/attendance':
       return 'Solid Waste — Crew Attendance';
+    case '/municipality/solid-waste/tags':
+      return 'Solid Waste — QR & RFID Tags';
     case '/facilities':
       return 'Public Facilities & Civic Assets';
     case '/facilities/parks':

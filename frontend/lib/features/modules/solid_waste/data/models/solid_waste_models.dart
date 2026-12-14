@@ -310,6 +310,12 @@ class WasteBin {
   final String? landmark;
   final DateTime? lastEmptiedAt;
   final DateTime? lastReadAt;
+  final String? qrCode;
+  final String? nfcTagId;
+  final String? rfidTagUid;
+  final String? tagProtocol;
+  final DateTime? lastRfidScanAt;
+  final int rfidScanCount;
 
   const WasteBin({
     required this.id,
@@ -327,6 +333,12 @@ class WasteBin {
     this.landmark,
     this.lastEmptiedAt,
     this.lastReadAt,
+    this.qrCode,
+    this.nfcTagId,
+    this.rfidTagUid,
+    this.tagProtocol,
+    this.lastRfidScanAt,
+    this.rfidScanCount = 0,
   });
 
   factory WasteBin.fromJson(Map<String, dynamic> j) {
@@ -347,8 +359,21 @@ class WasteBin {
       landmark: j['landmark'] as String?,
       lastEmptiedAt: _toDate(j['last_emptied_at']),
       lastReadAt: _toDate(j['last_read_at']),
+      qrCode: j['qr_code'] as String?,
+      nfcTagId: j['nfc_tag_id'] as String?,
+      rfidTagUid: j['rfid_tag_uid'] as String?,
+      tagProtocol: j['tag_protocol'] as String?,
+      lastRfidScanAt: _toDate(j['last_rfid_scan_at']),
+      rfidScanCount: (j['rfid_scan_count'] as num?)?.toInt() ?? 0,
     );
   }
+
+  String get qrPayloadUrl =>
+      (qrCode != null && qrCode!.isNotEmpty)
+          ? qrCode!
+          : 'https://makkalkural.sengotics.com/public/bin/$binCode';
+
+  bool get hasRfidTag => rfidTagUid != null && rfidTagUid!.trim().isNotEmpty;
 
   String get placeLabel {
     final parts = [
@@ -367,6 +392,8 @@ class BinReading {
   final bool emptied;
   final String? remarks;
   final DateTime? recordedAt;
+  final String scanMethod;
+  final String? scannedTagUid;
 
   const BinReading({
     required this.id,
@@ -375,6 +402,8 @@ class BinReading {
     required this.emptied,
     this.remarks,
     this.recordedAt,
+    this.scanMethod = 'MANUAL',
+    this.scannedTagUid,
   });
 
   factory BinReading.fromJson(Map<String, dynamic> j) => BinReading(
@@ -384,6 +413,8 @@ class BinReading {
     emptied: (j['emptied'] ?? false) as bool,
     remarks: j['remarks'] as String?,
     recordedAt: _toDate(j['recorded_at']),
+    scanMethod: (j['scan_method'] ?? 'MANUAL').toString(),
+    scannedTagUid: j['scanned_tag_uid'] as String?,
   );
 }
 

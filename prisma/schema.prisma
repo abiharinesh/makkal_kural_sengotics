@@ -2812,9 +2812,15 @@ model WasteBin {
   ward_number String?
   landmark    String?
 
-  installed_at    DateTime?
-  last_emptied_at DateTime?
-  last_read_at    DateTime?
+  installed_at      DateTime?
+  last_emptied_at   DateTime?
+  last_read_at      DateTime?
+  qr_code           String?   @unique
+  nfc_tag_id        String?   @unique
+  rfid_tag_uid      String?   @unique
+  tag_protocol      String?   @default("QR+RFID")
+  last_rfid_scan_at DateTime?
+  rfid_scan_count   Int       @default(0)
 
   created_by Int?
   created_at DateTime @default(now())
@@ -2847,8 +2853,10 @@ model WasteBinReading {
   remarks     String?
   latitude    Float?
   longitude   Float?
-  recorded_by Int?
-  recorded_at DateTime     @default(now())
+  recorded_by     Int?
+  recorded_at     DateTime     @default(now())
+  scan_method     String?      @default("MANUAL") // MANUAL, QR, NFC, RFID
+  scanned_tag_uid String?
 
   bin WasteBin @relation(fields: [bin_id], references: [id], onDelete: Cascade)
 

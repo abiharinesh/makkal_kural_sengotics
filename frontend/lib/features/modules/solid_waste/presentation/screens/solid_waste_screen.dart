@@ -8,6 +8,7 @@ import 'package:makkal_kural/features/auth/bloc/auth_bloc.dart';
 import 'package:makkal_kural/features/modules/solid_waste/data/models/solid_waste_models.dart';
 import 'package:makkal_kural/features/modules/solid_waste/data/solid_waste_repository.dart';
 import 'package:makkal_kural/features/modules/solid_waste/presentation/widgets/attendance_panel.dart';
+import 'package:makkal_kural/features/modules/solid_waste/presentation/widgets/bin_qr_rfid_widgets.dart';
 import 'package:makkal_kural/features/modules/solid_waste/presentation/widgets/bins_panel.dart';
 import 'package:makkal_kural/features/modules/solid_waste/presentation/widgets/rounds_panel.dart';
 
@@ -45,7 +46,7 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
   final SolidWasteRepository _repo = SolidWasteRepository();
   final TextEditingController _searchCtrl = TextEditingController();
 
-  late int _activeTab; // 0: Overview, 1: Bins GIS, 2: Routes & Rounds, 3: Attendance
+  late int _activeTab; // 0: Overview, 1: Bins GIS, 2: Routes & Rounds, 3: Attendance, 4: QR & RFID Tags
   bool _loading = true;
   String? _error;
   String _searchQuery = '';
@@ -63,7 +64,7 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
   @override
   void initState() {
     super.initState();
-    _activeTab = widget.initialIndex.clamp(0, 3);
+    _activeTab = widget.initialIndex.clamp(0, 4);
     _loadAll();
   }
 
@@ -71,7 +72,7 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
   void didUpdateWidget(covariant SolidWasteScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialIndex != oldWidget.initialIndex) {
-      setState(() => _activeTab = widget.initialIndex.clamp(0, 3));
+      setState(() => _activeTab = widget.initialIndex.clamp(0, 4));
     }
   }
 
@@ -141,7 +142,7 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
       }
       if (q.isNotEmpty) {
         final hay =
-            '${b.binCode} ${b.binType} ${b.wardNumber ?? ''} ${b.landmark ?? ''}'
+            '${b.binCode} ${b.binType} ${b.wardNumber ?? ''} ${b.landmark ?? ''} ${b.rfidTagUid ?? ''} ${b.qrCode ?? ''}'
                 .toLowerCase();
         if (!hay.contains(q)) return false;
       }
@@ -273,6 +274,8 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
     final landmarkCtrl = TextEditingController();
     final latCtrl = TextEditingController(text: '11.0168');
     final lngCtrl = TextEditingController(text: '76.9558');
+    final rfidCtrl = TextEditingController();
+    String tagProtocol = 'QR+RFID';
 
     showDialog<void>(
       context: context,
@@ -330,6 +333,30 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: rfidCtrl,
+                        decoration: _inputDeco('RFID UID (auto if blank)'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: tagProtocol,
+                        decoration: _inputDeco('Tag Type'),
+                        items: const ['QR+RFID', 'QR+NFC+UHF-RFID', 'UHF-RFID', 'QR']
+                            .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setDlg(() => tagProtocol = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -352,6 +379,8 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
                     longitude: lng,
                     wardNumber: wardCtrl.text.trim(),
                     landmark: landmarkCtrl.text.trim(),
+                    rfidTagUid: rfidCtrl.text.trim(),
+                    tagProtocol: tagProtocol,
                   );
                   _showSnack('Created new waste bin.');
                   await _loadAll(forceRefresh: true);
@@ -648,10 +677,18 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
                                   repo: _repo,
                                   onChanged: () => _loadAll(forceRefresh: true),
                                 )
-                              : AttendancePanel(
-                                  repo: _repo,
-                                  onChanged: () => _loadAll(forceRefresh: true),
-                                ),
+                              : _activeTab == 3
+                                  ? AttendancePanel(
+                                      repo: _repo,
+                                      onChanged: () =>
+                                          _loadAll(forceRefresh: true),
+                                    )
+                                  : BinQrRfidPanel(
+                                      bins: _bins,
+                                      repo: _repo,
+                                      onChanged: () =>
+                                          _loadAll(forceRefresh: true),
+                                    ),
                     ),
                   ),
           ),
@@ -665,6 +702,7 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
       1 => 'Smart Bins & GIS Clearance Map',
       2 => 'Collection Routes & Daily Rounds',
       3 => 'Sanitation Crew Shift Attendance',
+      4 => 'Smart Bin QR & RFID Tag Console',
       _ => 'Solid Waste & Sanitation Operations',
     };
 
@@ -812,6 +850,7 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
       ),
       (2, 'Routes & Rounds', '/municipality/solid-waste/routes'),
       (3, 'Crew Attendance', '/municipality/solid-waste/attendance'),
+      (4, 'QR & RFID Tags', '/municipality/solid-waste/tags'),
     ];
     return Container(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1220,6 +1259,16 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              BinQrIconButton(
+                                tooltip: 'Open QR & RFID Sticker',
+                                onPressed: () => showBinQrRfidPopup(
+                                  context,
+                                  bin: sel,
+                                  repo: _repo,
+                                  onChanged: () => _loadAll(forceRefresh: true),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               OutlinedButton(
                                 onPressed: () => _openRecordReadingDialog(sel),
                                 style: OutlinedButton.styleFrom(
@@ -1472,13 +1521,32 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
                     children: [
                       Expanded(
                         flex: 16,
-                        child: Text(
-                          b.binCode,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: _textPrimary,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              b.binCode,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _textPrimary,
+                              ),
+                            ),
+                            if (b.rfidTagUid != null &&
+                                b.rfidTagUid!.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                b.rfidTagUid!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: _indigo,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       Expanded(
@@ -1528,25 +1596,40 @@ class _SolidWasteScreenState extends State<SolidWasteScreen> {
                         flex: 16,
                         child: Align(
                           alignment: Alignment.centerRight,
-                          child: OutlinedButton(
-                            onPressed: () => _openRecordReadingDialog(b),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _teal,
-                              side: const BorderSide(color: _border),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 6,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              BinQrIconButton(
+                                onPressed: () => showBinQrRfidPopup(
+                                  context,
+                                  bin: b,
+                                  repo: _repo,
+                                  onChanged: () => _loadAll(forceRefresh: true),
+                                ),
                               ),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'Update',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
+                              const SizedBox(width: 6),
+                              OutlinedButton(
+                                onPressed: () => _openRecordReadingDialog(b),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: _teal,
+                                  side: const BorderSide(color: _border),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text(
+                                  'Update',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),

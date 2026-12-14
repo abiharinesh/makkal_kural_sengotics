@@ -761,6 +761,7 @@ class _AppScaffoldState extends State<AppScaffold> {
     ('/municipality/solid-waste/bins', 'Bins & GIS Map'),
     ('/municipality/solid-waste/routes', 'Routes & Rounds'),
     ('/municipality/solid-waste/attendance', 'Crew Attendance'),
+    ('/municipality/solid-waste/tags', 'QR & RFID Tags'),
   ];
 
   static const _facilitiesSubRoutes = [

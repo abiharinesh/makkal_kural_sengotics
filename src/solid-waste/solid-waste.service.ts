@@ -36,6 +36,7 @@ import type {
   ListTripsDto,
   MarkAttendanceDto,
   RecordReadingDto,
+  RecordTagScanDto,
   ReplaceStopsDto,
   StartTripDto,
   UpdateBinDto,
@@ -136,6 +137,9 @@ export class SolidWasteService {
           { bin_code: { contains: query.q, mode: 'insensitive' } },
           { landmark: { contains: query.q, mode: 'insensitive' } },
           { ward_number: { contains: query.q, mode: 'insensitive' } },
+          { rfid_tag_uid: { contains: query.q, mode: 'insensitive' } },
+          { nfc_tag_id: { contains: query.q, mode: 'insensitive' } },
+          { qr_code: { contains: query.q, mode: 'insensitive' } },
         ],
       }),
     };
@@ -205,6 +209,8 @@ export class SolidWasteService {
     }
 
     const binCode = await this.numbers.next(tenantId, BIN_SEQUENCE, orgUnitId);
+    const digits = binCode.replace(/[^0-9]/g, '') || `${Date.now()}`.slice(-6);
+    const defaultQr = `https://makkalkural.sengotics.com/public/bin/${binCode}`;
 
     const bin = await this.prisma.wasteBin.create({
       data: {
@@ -219,6 +225,10 @@ export class SolidWasteService {
         ward_number: dto.ward_number ?? null,
         landmark: dto.landmark ?? null,
         installed_at: dto.installed_at ? new Date(dto.installed_at) : null,
+        qr_code: dto.qr_code?.trim() || defaultQr,
+        nfc_tag_id: dto.nfc_tag_id?.trim() || null,
+        rfid_tag_uid: dto.rfid_tag_uid?.trim() || `RFID-CBE-${digits}`,
+        tag_protocol: dto.tag_protocol ?? 'QR+RFID',
         created_by: userId,
       },
     });
@@ -266,6 +276,10 @@ export class SolidWasteService {
         ...(dto.ward_number !== undefined && { ward_number: dto.ward_number }),
         ...(dto.landmark !== undefined && { landmark: dto.landmark }),
         ...(dto.status !== undefined && { status: dto.status as BinStatus }),
+        ...(dto.qr_code !== undefined && { qr_code: dto.qr_code.trim() || null }),
+        ...(dto.nfc_tag_id !== undefined && { nfc_tag_id: dto.nfc_tag_id.trim() || null }),
+        ...(dto.rfid_tag_uid !== undefined && { rfid_tag_uid: dto.rfid_tag_uid.trim() || null }),
+        ...(dto.tag_protocol !== undefined && { tag_protocol: dto.tag_protocol }),
       },
     });
 
@@ -319,8 +333,20 @@ export class SolidWasteService {
     const fillPct = emptied ? 0 : clampPct(dto.fill_pct);
     const level = classifyFill(fillPct);
     const now = new Date();
+    const scanMethod = (dto.scan_method ?? 'MANUAL').toUpperCase();
+    const isTagScan =
+      scanMethod === 'RFID' || scanMethod === 'NFC' || scanMethod === 'QR';
+    const scannedTagUid =
+      dto.scanned_tag_uid?.trim() ||
+      (scanMethod === 'RFID'
+        ? bin.rfid_tag_uid
+        : scanMethod === 'NFC'
+          ? bin.nfc_tag_id
+          : scanMethod === 'QR'
+            ? (bin.qr_code ?? bin.bin_code)
+            : null);
 
-    const [reading] = await this.prisma.$transaction([
+    const [reading, updatedBin] = await this.prisma.$transaction([
       this.prisma.wasteBinReading.create({
         data: {
           bin_id: binId,
@@ -333,6 +359,8 @@ export class SolidWasteService {
           longitude: dto.longitude ?? null,
           recorded_by: userId,
           recorded_at: now,
+          scan_method: scanMethod,
+          scanned_tag_uid: scannedTagUid,
         },
       }),
       this.prisma.wasteBin.update({
@@ -342,6 +370,10 @@ export class SolidWasteService {
           fill_pct: fillPct,
           last_read_at: now,
           ...(emptied && { last_emptied_at: now }),
+          ...(isTagScan && {
+            last_rfid_scan_at: now,
+            rfid_scan_count: { increment: 1 },
+          }),
         },
       }),
     ]);
@@ -388,7 +420,60 @@ export class SolidWasteService {
       changedFields: ['fill_level', 'fill_pct'],
     });
 
-    return { ...reading, pin_colour: pinColour(level) };
+    return { ...reading, pin_colour: pinColour(level), bin: this.serializeBin(updatedBin) };
+  }
+
+  private async resolveBinByTag(tenantId: string, rawTag: string) {
+    const tag = rawTag.trim();
+    const bin = await this.prisma.wasteBin.findFirst({
+      where: {
+        tenant_id: tenantId,
+        OR: [
+          { rfid_tag_uid: { equals: tag, mode: 'insensitive' } },
+          { nfc_tag_id: { equals: tag, mode: 'insensitive' } },
+          { qr_code: { equals: tag, mode: 'insensitive' } },
+          { bin_code: { equals: tag, mode: 'insensitive' } },
+        ],
+      },
+      include: { zone: { select: { id: true, name: true } } },
+    });
+    if (!bin) {
+      throw new NotFoundException(`No waste bin registered for tag "${tag}"`);
+    }
+    return bin;
+  }
+
+  async lookupBinByTag(tenantId: string, tagUid: string) {
+    const bin = await this.resolveBinByTag(tenantId, tagUid);
+    return this.getBin(tenantId, bin.id);
+  }
+
+  async recordTagScan(tenantId: string, userId: number, dto: RecordTagScanDto) {
+    const tag = dto.tag_uid.trim();
+    const bin = await this.resolveBinByTag(tenantId, tag);
+    const inferredMethod =
+      dto.scan_method ??
+      (bin.nfc_tag_id && tag.toLowerCase() === bin.nfc_tag_id.toLowerCase()
+        ? 'NFC'
+        : bin.qr_code && tag.toLowerCase() === bin.qr_code.toLowerCase()
+          ? 'QR'
+          : 'RFID');
+
+    const emptied = dto.emptied ?? true;
+    const fillPct = emptied ? 0 : (dto.fill_pct ?? bin.fill_pct);
+    const remarks =
+      dto.remarks?.trim() ||
+      `${inferredMethod} hardware verification scan (${tag})`;
+
+    return this.recordReading(tenantId, bin.id, userId, {
+      fill_pct: fillPct,
+      emptied,
+      remarks,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      scan_method: inferredMethod,
+      scanned_tag_uid: tag,
+    });
   }
 
   private async closeBinSla(tenantId: string, binId: number) {

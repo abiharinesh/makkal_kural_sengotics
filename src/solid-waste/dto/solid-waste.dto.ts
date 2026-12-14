@@ -50,6 +50,16 @@ export const ATTENDANCE_STATUSES = [
   'HALF_DAY',
 ] as const;
 
+export const TAG_PROTOCOLS = [
+  'QR+RFID',
+  'QR+NFC+UHF-RFID',
+  'UHF-RFID',
+  'HF-NFC',
+  'QR',
+] as const;
+
+export const SCAN_METHODS = ['MANUAL', 'QR', 'NFC', 'RFID'] as const;
+
 const PHONE = /^(\+91)?[6-9]\d{9}$/;
 
 // ── Bins ────────────────────────────────────────────────────────────────────
@@ -101,6 +111,25 @@ export class CreateBinDto {
   @IsOptional()
   @IsISO8601()
   installed_at?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  qr_code?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  nfc_tag_id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  rfid_tag_uid?: string;
+
+  @IsOptional()
+  @IsEnum(TAG_PROTOCOLS as unknown as string[])
+  tag_protocol?: string;
 }
 
 export class UpdateBinDto {
@@ -147,6 +176,25 @@ export class UpdateBinDto {
   @IsOptional()
   @IsEnum(BIN_STATUSES as unknown as string[])
   status?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  qr_code?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  nfc_tag_id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  rfid_tag_uid?: string;
+
+  @IsOptional()
+  @IsEnum(TAG_PROTOCOLS as unknown as string[])
+  tag_protocol?: string;
 }
 
 /**
@@ -175,6 +223,56 @@ export class RecordReadingDto {
   @IsString()
   @MaxLength(500)
   photo_url?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  @Type(() => Number)
+  latitude?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  @Type(() => Number)
+  longitude?: number;
+
+  @IsOptional()
+  @IsEnum(SCAN_METHODS as unknown as string[])
+  scan_method?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  scanned_tag_uid?: string;
+}
+
+export class RecordTagScanDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  tag_uid: string;
+
+  @IsOptional()
+  @IsEnum(SCAN_METHODS as unknown as string[])
+  scan_method?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  @Type(() => Number)
+  fill_pct?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  emptied?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  remarks?: string;
 
   @IsOptional()
   @IsNumber()
