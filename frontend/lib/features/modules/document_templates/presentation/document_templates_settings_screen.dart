@@ -10,7 +10,9 @@ import 'package:makkal_kural/core/widgets/nav_guard.dart';
 import 'package:makkal_kural/core/widgets/template_fabric_canvas.dart';
 import 'package:makkal_kural/features/modules/document_templates/data/document_template_settings_repository.dart';
 import 'package:makkal_kural/features/modules/document_templates/data/models/document_template_config.dart';
+import 'package:makkal_kural/features/modules/document_templates/data/qr_sticker_template.dart';
 import 'document_template_layout_panel.dart';
+import 'qr_sticker_template_editor.dart';
 
 class DocumentTemplatesSettingsScreen extends StatefulWidget {
   const DocumentTemplatesSettingsScreen({
@@ -48,11 +50,15 @@ class _DocumentTemplatesSettingsScreenState
   bool _dirty = false;
   int? _previewPanchayatId;
   Timer? _previewDebounce;
+  QrStickerTemplate _qrTemplate = const QrStickerTemplate();
 
   @override
   bool get hasUnsavedChanges => _dirty;
 
-  String get _currentTemplateId => kDocumentTemplateIds[_tabs.index];
+  bool get _isQrTab => _tabs.index >= kDocumentTemplateIds.length;
+
+  String get _currentTemplateId =>
+      _isQrTab ? kDocumentTemplateIds.first : kDocumentTemplateIds[_tabs.index];
 
   String get _currentPreviewHtml =>
       _previewHtmlByTemplate[_currentTemplateId] ?? '';
@@ -61,9 +67,14 @@ class _DocumentTemplatesSettingsScreenState
   void initState() {
     super.initState();
     _repo = DocumentTemplateSettingsRepository(isSuperAdmin: widget.isSuperAdmin);
-    _tabs = TabController(length: kDocumentTemplateIds.length, vsync: this);
+    _tabs = TabController(length: kDocumentTemplateIds.length + 1, vsync: this);
     _tabs.addListener(_onTabChanged);
     _load();
+    QrStickerTemplateStore.instance
+        .refresh(isSuperAdmin: widget.isSuperAdmin)
+        .then((tpl) {
+      if (mounted) setState(() => _qrTemplate = tpl);
+    });
   }
 
   void _syncFabricEditor() {
@@ -74,6 +85,7 @@ class _DocumentTemplatesSettingsScreenState
   }
 
   Future<void> _stashCurrentTabCanvas() async {
+    if (_lastTabIndex >= kDocumentTemplateIds.length) return;
     final export = await _fabricKey.currentState?.exportDesign();
     if (export == null) return;
     final id = kDocumentTemplateIds[_lastTabIndex];
@@ -88,8 +100,10 @@ class _DocumentTemplatesSettingsScreenState
         if (!mounted) return;
         _lastTabIndex = _tabs.index;
         setState(() {});
-        _syncFabricEditor();
-        _schedulePreviewRefresh();
+        if (!_isQrTab) {
+          _syncFabricEditor();
+          _schedulePreviewRefresh();
+        }
       });
     }
   }
@@ -204,7 +218,36 @@ class _DocumentTemplatesSettingsScreenState
     );
   }
 
+  Future<void> _saveQrTemplateOnly() async {
+    setState(() => _saving = true);
+    try {
+      await QrStickerTemplateStore.instance.save(
+        _qrTemplate,
+        isSuperAdmin: widget.isSuperAdmin,
+      );
+      if (!mounted) return;
+      setState(() => _dirty = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('QR Sticker template saved'),
+          backgroundColor: AppTheme.accent,
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: AppTheme.error),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _save() async {
+    if (_isQrTab) {
+      await _saveQrTemplateOnly();
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _persistCurrentFabric();
@@ -359,6 +402,17 @@ class _DocumentTemplatesSettingsScreenState
   }
 
   Widget _workspace(BuildContext context, BoxConstraints constraints) {
+    if (_isQrTab) {
+      return QrStickerTemplateEditor(
+        initialTemplate: _qrTemplate,
+        saving: _saving,
+        onChanged: (tpl) => setState(() {
+          _qrTemplate = tpl;
+          _dirty = true;
+        }),
+        onSave: _saveQrTemplateOnly,
+      );
+    }
     final wide = constraints.maxWidth >= _wideBreakpoint;
     if (wide) {
       return Row(
@@ -463,10 +517,13 @@ class _DocumentTemplatesSettingsScreenState
             TabBar(
               controller: _tabs,
               isScrollable: true,
-              tabs: kDocumentTemplateIds.map((id) {
-                final e = _entries[id];
-                return Tab(text: e?.labelEn ?? id);
-              }).toList(),
+              tabs: [
+                ...kDocumentTemplateIds.map((id) {
+                  final e = _entries[id];
+                  return Tab(text: e?.labelEn ?? id);
+                }),
+                const Tab(text: 'QR Sticker'),
+              ],
             ),
             Expanded(
               child: Padding(

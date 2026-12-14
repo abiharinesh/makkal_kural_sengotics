@@ -364,6 +364,16 @@ export class SuperAdminController {
     return this.documentTemplateSettings.getGlobalSettings();
   }
 
+  @Get('settings/document-templates/qr-sticker')
+  getGlobalQrStickerTemplate() {
+    return this.documentTemplateSettings.getQrStickerTemplate(null);
+  }
+
+  @Put('settings/document-templates/qr-sticker')
+  updateGlobalQrStickerTemplate(@Body() body: Record<string, unknown>) {
+    return this.documentTemplateSettings.saveQrStickerTemplate(body, null);
+  }
+
   @Put('settings/document-templates')
   updateDocumentTemplateDefaults(@Body() body: { templates?: unknown }) {
     return this.documentTemplateSettings.updateGlobalSettings(body);

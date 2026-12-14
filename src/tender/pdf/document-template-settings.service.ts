@@ -490,4 +490,77 @@ export class DocumentTemplateSettingsService {
       layout,
     };
   }
+
+  async getQrStickerTemplate(orgUnitId?: number | null) {
+    const defaults = {
+      header_text: 'MAKKAL KURAL LOCAL BODY',
+      subtext_en: 'Scan to report street light fault',
+      subtext_ta: 'பழுதுபார்க்க ஸ்கேன் செய்யவும்',
+      footer_text: 'Helpline: +91 44 4761 4317',
+      accent_color: '#0F766E',
+      background_color: '#FFFFFF',
+      eye_shape: 'square',
+      data_shape: 'square',
+      show_pole_badge: true,
+      show_helpline: true,
+    };
+    const key = orgUnitId
+      ? `qr_sticker_template_org_${orgUnitId}`
+      : 'qr_sticker_template_global';
+    const row = await this.prisma.systemSettings.findUnique({ where: { key } });
+    const globalRow = orgUnitId
+      ? await this.prisma.systemSettings.findUnique({
+          where: { key: 'qr_sticker_template_global' },
+        })
+      : null;
+
+    let parsed: Record<string, unknown> = {};
+    try {
+      if (globalRow?.value) {
+        parsed = { ...parsed, ...(JSON.parse(globalRow.value) as Record<string, unknown>) };
+      }
+    } catch {}
+    try {
+      if (row?.value) {
+        parsed = { ...parsed, ...(JSON.parse(row.value) as Record<string, unknown>) };
+      }
+    } catch {}
+
+    return { ...defaults, ...parsed };
+  }
+
+  async saveQrStickerTemplate(
+    body: Record<string, unknown>,
+    orgUnitId?: number | null,
+  ) {
+    const current = await this.getQrStickerTemplate(orgUnitId);
+    const next = {
+      ...current,
+      ...(typeof body.header_text === 'string' ? { header_text: body.header_text } : {}),
+      ...(typeof body.subtext_en === 'string' ? { subtext_en: body.subtext_en } : {}),
+      ...(typeof body.subtext_ta === 'string' ? { subtext_ta: body.subtext_ta } : {}),
+      ...(typeof body.footer_text === 'string' ? { footer_text: body.footer_text } : {}),
+      ...(typeof body.accent_color === 'string' ? { accent_color: body.accent_color } : {}),
+      ...(typeof body.background_color === 'string'
+        ? { background_color: body.background_color }
+        : {}),
+      ...(typeof body.eye_shape === 'string' ? { eye_shape: body.eye_shape } : {}),
+      ...(typeof body.data_shape === 'string' ? { data_shape: body.data_shape } : {}),
+      ...(typeof body.show_pole_badge === 'boolean'
+        ? { show_pole_badge: body.show_pole_badge }
+        : {}),
+      ...(typeof body.show_helpline === 'boolean'
+        ? { show_helpline: body.show_helpline }
+        : {}),
+    };
+    const key = orgUnitId
+      ? `qr_sticker_template_org_${orgUnitId}`
+      : 'qr_sticker_template_global';
+    await this.prisma.systemSettings.upsert({
+      where: { key },
+      create: { key, value: JSON.stringify(next) },
+      update: { value: JSON.stringify(next) },
+    });
+    return next;
+  }
 }

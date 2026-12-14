@@ -1,11 +1,16 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:makkal_kural/config/api_config.dart';
 import 'package:makkal_kural/core/api/api_client.dart';
+import 'package:makkal_kural/core/download/a4_qr_print.dart';
 import 'package:makkal_kural/core/download/browser_download.dart';
 import 'package:makkal_kural/core/models/pole_model.dart';
+import 'package:makkal_kural/features/auth/bloc/auth_bloc.dart';
+import 'package:makkal_kural/features/modules/document_templates/data/qr_sticker_template.dart';
 
 class PolesConsoleView extends StatefulWidget {
   final List<PoleModel> poles;
@@ -65,6 +70,21 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
   bool _mapFullWidth = false;
   double _mapZoom = 1.0;
   final Set<int> _checkedPoleIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final isSuperAdmin =
+          context.read<AuthBloc>().currentUser?.isPlatformAdmin ?? false;
+      QrStickerTemplateStore.instance
+          .refresh(isSuperAdmin: isSuperAdmin)
+          .then((_) {
+        if (mounted) setState(() {});
+      });
+    });
+  }
 
   @override
   void dispose() {
@@ -146,8 +166,100 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
     );
   }
 
+  Future<void> _printA4Sheet(List<PoleModel> poles) async {
+    if (poles.isEmpty) return;
+    final tpl = QrStickerTemplateStore.instance.current;
+    final accent = tpl.accentColorHex;
+    final bg = tpl.backgroundColorHex;
+    final cardsHtml = StringBuffer();
+
+    for (final p in poles) {
+      final url = 'https://makkalkural.sengotics.com/public/report/${p.id}';
+      final painter = QrPainter(
+        data: url,
+        version: QrVersions.auto,
+        gapless: true,
+        eyeStyle: QrEyeStyle(
+          eyeShape: tpl.eyeShape == 'circle'
+              ? QrEyeShape.circle
+              : QrEyeShape.square,
+          color: const Color(0xFF0F172A),
+        ),
+        dataModuleStyle: QrDataModuleStyle(
+          dataModuleShape: tpl.dataShape == 'circle'
+              ? QrDataModuleShape.circle
+              : QrDataModuleShape.square,
+          color: const Color(0xFF0F172A),
+        ),
+      );
+      final imgBytes = await painter.toImageData(240);
+      final b64 = imgBytes != null
+          ? base64Encode(imgBytes.buffer.asUint8List())
+          : '';
+      final poleNum = p.poleNumber ?? '#${p.id}';
+      final badgeHtml = tpl.showPoleBadge
+          ? '<div class="badge">POLE NUMBER: $poleNum</div>'
+          : '';
+      final helplineHtml =
+          tpl.showHelpline ? '<div class="footer">${tpl.footerText}</div>' : '';
+      cardsHtml.writeln('''
+        <div class="sticker">
+          <div class="hdr">${tpl.headerText}</div>
+          <div class="sub">${tpl.subtextEn}</div>
+          <div class="subta">${tpl.subtextTa}</div>
+          <img class="qr" src="data:image/png;base64,$b64" />
+          $badgeHtml
+          $helplineHtml
+        </div>
+      ''');
+    }
+
+    final html = '''<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Makkal Kural A4 QR Sticker Sheet</title>
+<style>
+  @page { size: A4 portrait; margin: 10mm; }
+  body { font-family: Arial, sans-serif; margin: 0; padding: 8px; background: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .sticker {
+    border: 2px solid $accent;
+    border-radius: 10px;
+    background: $bg;
+    padding: 12px 10px;
+    text-align: center;
+    page-break-inside: avoid;
+  }
+  .hdr { font-size: 11px; font-weight: 800; color: $accent; letter-spacing: 0.4px; }
+  .sub { font-size: 10px; color: #334155; margin-top: 3px; font-weight: 600; }
+  .subta { font-size: 9.5px; color: #64748B; margin-top: 2px; }
+  .qr { width: 130px; height: 130px; margin: 10px auto; display: block; }
+  .badge {
+    display: inline-block;
+    background: #CCFBF1;
+    color: $accent;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .footer { font-size: 9.5px; color: #475569; margin-top: 6px; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="grid">${cardsHtml.toString()}</div>
+</body>
+</html>''';
+
+    await printHtmlDocument(html);
+  }
+
   void _openQrSheetDialog(List<PoleModel> poles) {
     if (poles.isEmpty) return;
+    final tpl = QrStickerTemplateStore.instance.current;
+    final accent = tpl.accentColor;
+
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -162,57 +274,101 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
           ],
         ),
         content: SizedBox(
-          width: 640,
-          height: 460,
+          width: 680,
+          height: 480,
           child: GridView.builder(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              childAspectRatio: 0.85,
+              childAspectRatio: 0.78,
             ),
             itemCount: poles.length,
             itemBuilder: (_, i) {
               final p = poles[i];
               final url =
                   'https://makkalkural.sengotics.com/public/report/${p.id}';
+              final poleNum = p.poleNumber ?? '#${p.id}';
               return Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: _surface,
+                  color: tpl.backgroundColor,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _border),
+                  border: Border.all(color: accent, width: 1.5),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
-                      'MAKKAL KURAL',
+                    Text(
+                      tpl.headerText,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
-                        color: _teal,
+                        color: accent,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    QrImageView(
-                      data: url,
-                      size: 92,
-                      backgroundColor: Colors.white,
+                    const SizedBox(height: 2),
+                    Text(
+                      tpl.subtextEn,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 8.5,
+                        color: _textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      p.poleNumber ?? '#${p.id}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: _textPrimary,
+                    QrImageView(
+                      data: url,
+                      size: 96,
+                      backgroundColor: tpl.backgroundColor,
+                      eyeStyle: QrEyeStyle(
+                        eyeShape: tpl.eyeShape == 'circle'
+                            ? QrEyeShape.circle
+                            : QrEyeShape.square,
+                        color: const Color(0xFF0F172A),
+                      ),
+                      dataModuleStyle: QrDataModuleStyle(
+                        dataModuleShape: tpl.dataShape == 'circle'
+                            ? QrDataModuleShape.circle
+                            : QrDataModuleShape.square,
+                        color: const Color(0xFF0F172A),
                       ),
                     ),
-                    Text(
-                      'Keypad ${p.keypadId ?? 'N/A'}',
-                      style: const TextStyle(fontSize: 10, color: _textMuted),
-                    ),
+                    if (tpl.showPoleBadge) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'POLE: $poleNum',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (tpl.showHelpline) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        tpl.footerText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 8.5, color: _textMuted),
+                      ),
+                    ],
                   ],
                 ),
               );
@@ -225,14 +381,9 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
             child: const Text('Close'),
           ),
           ElevatedButton.icon(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              if (widget.onGenerateQr != null) {
-                widget.onGenerateQr!(poles.first);
-              }
-            },
-            icon: const Icon(Icons.tune_rounded, size: 16),
-            label: const Text('Customize Single Sticker'),
+            onPressed: () => _printA4Sheet(poles),
+            icon: const Icon(Icons.print_outlined, size: 16),
+            label: const Text('Print A4 PDF'),
             style: ElevatedButton.styleFrom(
               backgroundColor: _teal,
               foregroundColor: Colors.white,
@@ -836,7 +987,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                       ),
                       OutlinedButton.icon(
                         onPressed: () =>
-                            _openQrSheetDialog(selectedPolesForSheet),
+                            _printA4Sheet(selectedPolesForSheet),
                         icon: const Icon(Icons.print_outlined, size: 15),
                         label: const Text(
                           'Print A4 Sheet',
@@ -1868,14 +2019,12 @@ class _QrStickerPopupDialog extends StatefulWidget {
 
 class _QrStickerPopupDialogState extends State<_QrStickerPopupDialog> {
   static const _teal = Color(0xFF0F766E);
-  static const _tealSoft = Color(0xFFCCFBF1);
   static const _border = Color(0xFFE2E8F0);
   static const _textPrimary = Color(0xFF0F172A);
   static const _textSecondary = Color(0xFF475569);
   static const _textMuted = Color(0xFF64748B);
 
   final GlobalKey _stickerKey = GlobalKey();
-  bool _loadingUrl = true;
   bool _exporting = false;
   late String _qrUrl;
 
@@ -1894,14 +2043,11 @@ class _QrStickerPopupDialogState extends State<_QrStickerPopupDialog> {
       if (res is Map && res['url'] != null) {
         setState(() {
           _qrUrl = res['url'].toString();
-          _loadingUrl = false;
         });
-        return;
       }
     } catch (_) {
-      // Fallback URL already initialized
+      // Fallback URL already rendered instantly
     }
-    if (mounted) setState(() => _loadingUrl = false);
   }
 
   Future<void> _downloadPng() async {
@@ -1942,6 +2088,8 @@ class _QrStickerPopupDialogState extends State<_QrStickerPopupDialog> {
   @override
   Widget build(BuildContext context) {
     final poleNum = widget.pole.poleNumber ?? '#${widget.pole.id}';
+    final tpl = QrStickerTemplateStore.instance.current;
+    final accent = tpl.accentColor;
 
     return Dialog(
       backgroundColor: Colors.white,
@@ -1959,7 +2107,7 @@ class _QrStickerPopupDialogState extends State<_QrStickerPopupDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Design QR Sticker: Pole #$poleNum',
+                      'QR Sticker: Pole #$poleNum',
                       style: const TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w800,
@@ -1984,93 +2132,93 @@ class _QrStickerPopupDialogState extends State<_QrStickerPopupDialog> {
                     vertical: 20,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: tpl.backgroundColor,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _teal, width: 2),
+                    border: Border.all(color: accent, width: 2),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        'MAKKAL KURAL LOCAL BODY',
+                      Text(
+                        tpl.headerText,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: _teal,
+                          color: accent,
                           letterSpacing: 0.5,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Scan to report street light fault',
+                      Text(
+                        tpl.subtextEn,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: _textSecondary,
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        'பழுதுபார்க்க ஸ்கேன் செய்யவும்',
+                      Text(
+                        tpl.subtextTa,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 11,
                           color: _textMuted,
                         ),
                       ),
                       const SizedBox(height: 14),
-                      if (_loadingUrl)
-                        const SizedBox(
-                          width: 140,
-                          height: 140,
-                          child: Center(
-                            child: CircularProgressIndicator(color: _teal),
+                      QrImageView(
+                        data: _qrUrl,
+                        size: 145,
+                        backgroundColor: tpl.backgroundColor,
+                        eyeStyle: QrEyeStyle(
+                          eyeShape: tpl.eyeShape == 'circle'
+                              ? QrEyeShape.circle
+                              : QrEyeShape.square,
+                          color: const Color(0xFF0F172A),
+                        ),
+                        dataModuleStyle: QrDataModuleStyle(
+                          dataModuleShape: tpl.dataShape == 'circle'
+                              ? QrDataModuleShape.circle
+                              : QrDataModuleShape.square,
+                          color: const Color(0xFF0F172A),
+                        ),
+                      ),
+                      if (tpl.showPoleBadge) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 5,
                           ),
-                        )
-                      else
-                        QrImageView(
-                          data: _qrUrl,
-                          size: 140,
-                          backgroundColor: Colors.white,
-                          eyeStyle: const QrEyeStyle(
-                            eyeShape: QrEyeShape.square,
-                            color: Color(0xFF0F172A),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
                           ),
-                          dataModuleStyle: const QrDataModuleStyle(
-                            dataModuleShape: QrDataModuleShape.square,
-                            color: Color(0xFF0F172A),
+                          child: Text(
+                            'POLE NUMBER: $poleNum',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: accent,
+                            ),
                           ),
                         ),
-                      const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _tealSoft,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'POLE NUMBER: $poleNum',
+                      ],
+                      if (tpl.showHelpline) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          tpl.footerText,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: _teal,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: _textSecondary,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Helpline: +91 44 4761 4317',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _textSecondary,
-                        ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

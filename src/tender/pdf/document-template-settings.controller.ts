@@ -28,7 +28,12 @@ interface AuthenticatedRequest {
 }
 
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('panchayat_admin')
+@Roles(
+  'panchayat_admin',
+  'municipal_commissioner',
+  'executive_officer',
+  'corporation_admin',
+)
 @Controller('api/admin/settings/document-templates')
 export class PanchayatDocumentTemplateSettingsController {
   constructor(private readonly settings: DocumentTemplateSettingsService) {}
@@ -45,6 +50,19 @@ export class PanchayatDocumentTemplateSettingsController {
   @Get()
   getSettings(@Req() req: AuthenticatedRequest) {
     return this.settings.getPanchayatSettings(this.getPanchayatId(req));
+  }
+
+  @Get('qr-sticker')
+  getQrStickerTemplate(@Req() req: AuthenticatedRequest) {
+    return this.settings.getQrStickerTemplate(req.user.org_unit_id);
+  }
+
+  @Put('qr-sticker')
+  updateQrStickerTemplate(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.settings.saveQrStickerTemplate(body, this.getPanchayatId(req));
   }
 
   @Put()
