@@ -1028,131 +1028,145 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
           else
             LayoutBuilder(
               builder: (context, tableBox) {
-                final tableWidth =
-                    tableBox.maxWidth > 700 ? tableBox.maxWidth : 700.0;
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: tableWidth,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          color: _canvas,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 32,
-                                child: Checkbox(
-                                  value: allPageChecked,
-                                  activeColor: _teal,
-                                  visualDensity: VisualDensity.compact,
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  onChanged: (v) {
-                                    setState(() {
-                                      if (v == true) {
-                                        for (final p in pageItems) {
-                                          _checkedPoleIds.add(p.id);
-                                        }
-                                      } else {
-                                        for (final p in pageItems) {
-                                          _checkedPoleIds.remove(p.id);
-                                        }
-                                      }
-                                    });
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              const SizedBox(
-                                  width: 102, child: _TableHead('POLE #')),
-                              const SizedBox(width: 10),
-                              const SizedBox(
-                                  width: 104, child: _TableHead('KEYPAD ID')),
-                              const SizedBox(width: 10),
-                              const Expanded(
-                                child: _TableHead('WARD & LANDMARK'),
-                              ),
-                              const SizedBox(width: 10),
-                              const SizedBox(
-                                  width: 84, child: _TableHead('STATUS')),
-                              const SizedBox(width: 10),
-                              const SizedBox(
-                                  width: 82, child: _TableHead('COMPLAINTS')),
-                              const SizedBox(width: 10),
-                              const SizedBox(
-                                  width: 88, child: _TableHead('ACTIONS')),
-                            ],
-                          ),
+                Widget buildTableColumn() {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        color: _canvas,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 9,
                         ),
-                        const Divider(height: 1, color: _border),
-                        ...pageItems.map((p) {
-                          final isSelected = selected?.id == p.id;
-                          final isChecked = _checkedPoleIds.contains(p.id);
-                          final faulty = _isFaulty(p);
-                          final openCount = _openComplaintsCount(p);
-                          return InkWell(
-                            onTap: () => setState(() => _selectedPoleId = p.id),
-                            child: Stack(
-                              children: [
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: isSelected ? _mintRow : _surface,
-                                    border: const Border(
-                                      bottom: BorderSide(
-                                        color: _border,
-                                        width: 0.7,
-                                      ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 24,
+                              child: Checkbox(
+                                value: allPageChecked,
+                                activeColor: _teal,
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onChanged: (v) {
+                                  setState(() {
+                                    if (v == true) {
+                                      for (final p in pageItems) {
+                                        _checkedPoleIds.add(p.id);
+                                      }
+                                    } else {
+                                      for (final p in pageItems) {
+                                        _checkedPoleIds.remove(p.id);
+                                      }
+                                    }
+                                  });
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              flex: 20,
+                              child: _TableHead('POLE #'),
+                            ),
+                            const SizedBox(width: 6),
+                            const Expanded(
+                              flex: 19,
+                              child: _TableHead('KEYPAD ID'),
+                            ),
+                            const SizedBox(width: 6),
+                            const Expanded(
+                              flex: 27,
+                              child: _TableHead('WARD & LANDMARK'),
+                            ),
+                            const SizedBox(width: 6),
+                            const Expanded(
+                              flex: 16,
+                              child: _TableHead('STATUS'),
+                            ),
+                            const SizedBox(width: 6),
+                            const Expanded(
+                              flex: 14,
+                              child: _TableHead('ISSUES'),
+                            ),
+                            const SizedBox(width: 6),
+                            const SizedBox(
+                              width: 72,
+                              child: _TableHead('ACTIONS'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: _border),
+                      ...pageItems.map((p) {
+                        final isSelected = selected?.id == p.id;
+                        final isChecked = _checkedPoleIds.contains(p.id);
+                        final faulty = _isFaulty(p);
+                        final openCount = _openComplaintsCount(p);
+                        return InkWell(
+                          onTap: () => setState(() => _selectedPoleId = p.id),
+                          child: Stack(
+                            children: [
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: isSelected ? _mintRow : _surface,
+                                  border: const Border(
+                                    bottom: BorderSide(
+                                      color: _border,
+                                      width: 0.7,
                                     ),
                                   ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      SizedBox(
-                                        width: 32,
-                                        child: Checkbox(
-                                          value: isChecked,
-                                          activeColor: _teal,
-                                          visualDensity: VisualDensity.compact,
-                                          materialTapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          onChanged: (v) {
-                                            setState(() {
-                                              if (v == true) {
-                                                _checkedPoleIds.add(p.id);
-                                              } else {
-                                                _checkedPoleIds.remove(p.id);
-                                              }
-                                            });
-                                          },
-                                        ),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 24,
+                                      child: Checkbox(
+                                        value: isChecked,
+                                        activeColor: _teal,
+                                        visualDensity: VisualDensity.compact,
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        onChanged: (v) {
+                                          setState(() {
+                                            if (v == true) {
+                                              _checkedPoleIds.add(p.id);
+                                            } else {
+                                              _checkedPoleIds.remove(p.id);
+                                            }
+                                          });
+                                        },
                                       ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 102,
-                                        child: Text(
-                                          p.poleNumber ?? '#${p.id}',
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            color: _textPrimary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 20,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            p.poleNumber ?? '#${p.id}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: _textPrimary,
+                                            ),
                                           ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 104,
-                                        child: Align(
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      flex: 19,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
                                           alignment: Alignment.centerLeft,
                                           child: _pill(
                                             'Keypad ${p.keypadId ?? 'N/A'}',
@@ -1161,125 +1175,137 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          p.landmarks.isNotEmpty
-                                              ? p.landmarks.join(', ')
-                                              : 'Ward Asset #${p.id}',
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            color: _textSecondary,
-                                          ),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      flex: 27,
+                                      child: Text(
+                                        p.landmarks.isNotEmpty
+                                            ? p.landmarks.join(', ')
+                                            : 'Ward Asset #${p.id}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: _textSecondary,
                                         ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 84,
-                                        child: Align(
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      flex: 16,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
                                           alignment: Alignment.centerLeft,
                                           child: _statusPillWithDot(faulty),
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 82,
-                                        child: Text(
-                                          openCount > 0
-                                              ? '$openCount Open'
-                                              : '${p.complaintsCount}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: openCount > 0
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                            color: openCount > 0
-                                                ? _red
-                                                : _textSecondary,
-                                          ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      flex: 14,
+                                      child: Text(
+                                        openCount > 0
+                                            ? '$openCount Open'
+                                            : '${p.complaintsCount}',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: openCount > 0
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: openCount > 0
+                                              ? _red
+                                              : _textSecondary,
                                         ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        width: 88,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
+                                    ),
+                                    const SizedBox(width: 6),
+                                    SizedBox(
+                                      width: 72,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          InkWell(
+                                            onTap: () =>
+                                                _openSingleQrPopup(p),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            child: Container(
+                                              padding: const EdgeInsets.all(5),
+                                              decoration: BoxDecoration(
+                                                color: _mintSoft,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: const Icon(
+                                                Icons.qr_code_2_rounded,
+                                                size: 15,
+                                                color: _teal,
+                                              ),
+                                            ),
+                                          ),
+                                          if (widget.onEditPole != null) ...[
+                                            const SizedBox(width: 5),
                                             InkWell(
                                               onTap: () =>
-                                                  _openSingleQrPopup(p),
+                                                  widget.onEditPole!(p),
                                               borderRadius:
                                                   BorderRadius.circular(6),
                                               child: Container(
                                                 padding:
-                                                    const EdgeInsets.all(6),
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 8,
+                                                  vertical: 4,
+                                                ),
                                                 decoration: BoxDecoration(
-                                                  color: _mintSoft,
+                                                  color: _surface,
                                                   borderRadius:
                                                       BorderRadius.circular(6),
+                                                  border: Border.all(
+                                                      color: _border),
                                                 ),
-                                                child: const Icon(
-                                                  Icons.qr_code_2_rounded,
-                                                  size: 16,
-                                                  color: _teal,
+                                                child: const Text(
+                                                  'Edit',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: _textPrimary,
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                            if (widget.onEditPole != null) ...[
-                                              const SizedBox(width: 6),
-                                              InkWell(
-                                                onTap: () =>
-                                                    widget.onEditPole!(p),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                                child: Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 9,
-                                                    vertical: 5,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: _surface,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            6),
-                                                    border: Border.all(
-                                                        color: _border),
-                                                  ),
-                                                  child: const Text(
-                                                    'Edit',
-                                                    style: TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      color: _textPrimary,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
                                           ],
-                                        ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                                if (isSelected)
-                                  Positioned(
-                                    left: 0,
-                                    top: 0,
-                                    bottom: 0,
-                                    child: Container(width: 3, color: _teal),
-                                  ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
+                              ),
+                              if (isSelected)
+                                Positioned(
+                                  left: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Container(width: 3, color: _teal),
+                                ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  );
+                }
+
+                if (tableBox.maxWidth >= 460) {
+                  return buildTableColumn();
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(width: 520, child: buildTableColumn()),
                 );
               },
             ),
@@ -2005,11 +2031,13 @@ class _TableHead extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: const TextStyle(
-        fontSize: 11,
+        fontSize: 10.5,
         fontWeight: FontWeight.w700,
         color: Color(0xFF64748B),
-        letterSpacing: 0.4,
+        letterSpacing: 0.3,
       ),
     );
   }
