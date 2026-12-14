@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:makkal_kural/config/api_config.dart';
 import 'package:makkal_kural/core/api/api_client.dart';
@@ -17,6 +18,7 @@ class PolesConsoleView extends StatefulWidget {
   final String orgName;
   final bool isLoading;
   final String? errorMessage;
+  final int initialView;
   final VoidCallback onRefresh;
   final VoidCallback? onAddPole;
   final ValueChanged<PoleModel>? onEditPole;
@@ -30,6 +32,7 @@ class PolesConsoleView extends StatefulWidget {
     this.orgName = 'Coimbatore Municipal Corporation',
     required this.isLoading,
     this.errorMessage,
+    this.initialView = 0,
     required this.onRefresh,
     this.onAddPole,
     this.onEditPole,
@@ -67,13 +70,25 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
   int _rowsPerPage = 10;
   int _currentPage = 0;
   int? _selectedPoleId;
+  late int _activeView; // 0: Pole Console, 1: GIS Pole Map, 2: Faulty, 3: QR Sheets
   bool _mapFullWidth = false;
   double _mapZoom = 1.0;
   final Set<int> _checkedPoleIds = {};
 
+  void _applyViewPreset(int view) {
+    _activeView = view.clamp(0, 3);
+    _mapFullWidth = _activeView == 1;
+    _statusFilter = _activeView == 2 ? 'Faulty' : 'All';
+    _currentPage = 0;
+    if (_activeView == 3 && _checkedPoleIds.isEmpty && widget.poles.isNotEmpty) {
+      _checkedPoleIds.addAll(widget.poles.take(_rowsPerPage).map((p) => p.id));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _applyViewPreset(widget.initialView);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final isSuperAdmin =
@@ -84,6 +99,18 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
         if (mounted) setState(() {});
       });
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant PolesConsoleView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialView != oldWidget.initialView) {
+      setState(() => _applyViewPreset(widget.initialView));
+    } else if (_activeView == 3 &&
+        _checkedPoleIds.isEmpty &&
+        widget.poles.isNotEmpty) {
+      _checkedPoleIds.addAll(widget.poles.take(_rowsPerPage).map((p) => p.id));
+    }
   }
 
   @override
@@ -491,6 +518,8 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(totalCount),
+            const SizedBox(height: 12),
+            _buildSubNavTabs(faultyCount),
             const SizedBox(height: 16),
             _buildKpiRow(
               totalCount: totalCount,
@@ -581,6 +610,45 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSubNavTabs(int faultyCount) {
+    final tabs = <(int, String, String)>[
+      (0, 'Pole Console', '/poles'),
+      (1, 'GIS Pole Map', '/poles/gis-map'),
+      (2, 'Faulty & Outages ($faultyCount)', '/poles/faulty'),
+      (3, 'QR Sheets & Stickers', '/poles/qr-sheets'),
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: tabs.map((t) {
+        final active = _activeView == t.$1;
+        return InkWell(
+          onTap: () {
+            setState(() => _applyViewPreset(t.$1));
+            context.go(t.$3);
+          },
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: active ? _teal : _surface,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: active ? _teal : _border),
+            ),
+            child: Text(
+              t.$2,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                color: active ? Colors.white : _textSecondary,
+              ),
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 

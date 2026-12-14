@@ -42,21 +42,36 @@ class _AppScaffoldState extends State<AppScaffold> {
   final GlobalKey _notificationIconKey = GlobalKey();
   final GlobalKey _mailIconKey = GlobalKey();
   final Set<String> _collapsedGroups = <String>{};
-  late bool _waterSubExpanded;
+  final Set<String> _expandedNavGroups = <String>{};
+
+  static bool _isWaterRoute(String route) => route.startsWith('/water');
+  static bool _isPolesRoute(String route) =>
+      route == '/poles' ||
+      route.startsWith('/poles/') ||
+      route == '/pole-management';
 
   @override
   void initState() {
     super.initState();
     _topSearchController = TextEditingController();
-    _waterSubExpanded = widget.currentRoute.startsWith('/water');
+    if (_isWaterRoute(widget.currentRoute)) {
+      _expandedNavGroups.add('/water');
+    }
+    if (_isPolesRoute(widget.currentRoute)) {
+      _expandedNavGroups.add('/poles');
+    }
   }
 
   @override
   void didUpdateWidget(covariant AppScaffold oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.currentRoute.startsWith('/water') &&
-        !oldWidget.currentRoute.startsWith('/water')) {
-      _waterSubExpanded = true;
+    if (_isWaterRoute(widget.currentRoute) &&
+        !_isWaterRoute(oldWidget.currentRoute)) {
+      _expandedNavGroups.add('/water');
+    }
+    if (_isPolesRoute(widget.currentRoute) &&
+        !_isPolesRoute(oldWidget.currentRoute)) {
+      _expandedNavGroups.add('/poles');
     }
   }
 
@@ -710,6 +725,31 @@ class _AppScaffoldState extends State<AppScaffold> {
     }
   }
 
+  static const _waterSubRoutes = <(String, String)>[
+    ('/water', 'Unified Console'),
+    ('/water/pipeline-grid', 'Pipeline Grid'),
+    ('/water/tanks', 'Tanks & Borewells'),
+    ('/water/flow-logs', 'Flow Logs'),
+    ('/water/approvals', 'Infra Approvals'),
+  ];
+
+  static const _polesSubRoutes = <(String, String)>[
+    ('/poles', 'Pole Console'),
+    ('/poles/gis-map', 'GIS Pole Map'),
+    ('/poles/faulty', 'Faulty & Outages'),
+    ('/poles/qr-sheets', 'QR Sheets & Stickers'),
+  ];
+
+  void _toggleNavGroup(String key) {
+    setState(() {
+      if (_expandedNavGroups.contains(key)) {
+        _expandedNavGroups.remove(key);
+      } else {
+        _expandedNavGroups.add(key);
+      }
+    });
+  }
+
   List<Widget> _navItemsFor(List<NavSpec> specs) {
     final active = _activeRouteFor(_allNavRoutes(), widget.currentRoute);
     final roleAccent = AppTheme.roleAccent(
@@ -719,17 +759,31 @@ class _AppScaffoldState extends State<AppScaffold> {
     final widgets = <Widget>[];
     for (final s in specs) {
       if (s.route == '/water') {
-        final inWaterSection = widget.currentRoute.startsWith('/water');
         widgets.add(
-          _WaterSupplyNavItem(
+          _ExpandableNavItem(
             icon: s.icon,
             label: s.label,
-            inWaterSection: inWaterSection,
-            expanded: _waterSubExpanded,
+            inSection: _isWaterRoute(widget.currentRoute),
+            expanded: _expandedNavGroups.contains('/water'),
             accentColor: roleAccent,
             currentRoute: widget.currentRoute,
-            onToggleExpand: () =>
-                setState(() => _waterSubExpanded = !_waterSubExpanded),
+            subRoutes: _waterSubRoutes,
+            onToggleExpand: () => _toggleNavGroup('/water'),
+          ),
+        );
+      } else if (s.route == '/poles' || s.route == '/pole-management') {
+        widgets.add(
+          _ExpandableNavItem(
+            icon: s.icon,
+            label: s.label,
+            inSection: _isPolesRoute(widget.currentRoute),
+            expanded: _expandedNavGroups.contains('/poles'),
+            accentColor: roleAccent,
+            currentRoute: widget.currentRoute == '/pole-management'
+                ? '/poles'
+                : widget.currentRoute,
+            subRoutes: _polesSubRoutes,
+            onToggleExpand: () => _toggleNavGroup('/poles'),
           ),
         );
       } else {
@@ -1370,32 +1424,26 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-class _WaterSupplyNavItem extends StatelessWidget {
+class _ExpandableNavItem extends StatelessWidget {
   final IconData icon;
   final String label;
-  final bool inWaterSection;
+  final bool inSection;
   final bool expanded;
   final Color accentColor;
   final String currentRoute;
+  final List<(String, String)> subRoutes;
   final VoidCallback onToggleExpand;
 
-  const _WaterSupplyNavItem({
+  const _ExpandableNavItem({
     required this.icon,
     required this.label,
-    required this.inWaterSection,
+    required this.inSection,
     required this.expanded,
     required this.accentColor,
     required this.currentRoute,
+    required this.subRoutes,
     required this.onToggleExpand,
   });
-
-  static const _subRoutes = [
-    ('/water', 'Unified Console'),
-    ('/water/pipeline-grid', 'Pipeline Grid'),
-    ('/water/tanks', 'Tanks & Borewells'),
-    ('/water/flow-logs', 'Flow Logs'),
-    ('/water/approvals', 'Infra Approvals'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -1414,7 +1462,7 @@ class _WaterSupplyNavItem extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 9.5),
                 decoration: BoxDecoration(
-                  color: inWaterSection
+                  color: inSection
                       ? accentColor.withValues(alpha: 0.14)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(9),
@@ -1424,7 +1472,7 @@ class _WaterSupplyNavItem extends StatelessWidget {
                     Icon(
                       icon,
                       size: 18,
-                      color: inWaterSection ? accentColor : AppTheme.sidebarMuted,
+                      color: inSection ? accentColor : AppTheme.sidebarMuted,
                     ),
                     const SizedBox(width: 11),
                     Expanded(
@@ -1434,9 +1482,8 @@ class _WaterSupplyNavItem extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13.5,
-                          fontWeight: inWaterSection
-                              ? FontWeight.w600
-                              : FontWeight.w500,
+                          fontWeight:
+                              inSection ? FontWeight.w600 : FontWeight.w500,
                           color: AppTheme.sidebarText,
                         ),
                       ),
@@ -1446,7 +1493,7 @@ class _WaterSupplyNavItem extends StatelessWidget {
                           ? Icons.keyboard_arrow_down_rounded
                           : Icons.keyboard_arrow_right_rounded,
                       size: 16,
-                      color: inWaterSection ? accentColor : AppTheme.sidebarMuted,
+                      color: inSection ? accentColor : AppTheme.sidebarMuted,
                     ),
                   ],
                 ),
@@ -1468,7 +1515,7 @@ class _WaterSupplyNavItem extends StatelessWidget {
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: _subRoutes.map((sub) {
+              children: subRoutes.map((sub) {
                 final subActive = currentRoute == sub.$1;
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 2),
@@ -1496,9 +1543,7 @@ class _WaterSupplyNavItem extends StatelessWidget {
                         vertical: 7.5,
                       ),
                       decoration: BoxDecoration(
-                        color: subActive
-                            ? accentColor
-                            : Colors.transparent,
+                        color: subActive ? accentColor : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -1515,7 +1560,8 @@ class _WaterSupplyNavItem extends StatelessWidget {
                                     : FontWeight.w500,
                                 color: subActive
                                     ? Colors.white
-                                    : AppTheme.sidebarText.withValues(alpha: 0.85),
+                                    : AppTheme.sidebarText
+                                        .withValues(alpha: 0.85),
                               ),
                             ),
                           ),

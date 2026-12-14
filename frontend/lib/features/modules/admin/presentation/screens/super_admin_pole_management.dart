@@ -7,7 +7,9 @@ import 'package:makkal_kural/features/modules/admin/data/super_admin_repository.
 import 'package:makkal_kural/features/modules/admin/presentation/widgets/poles_console_view.dart';
 
 class SuperAdminPoleManagement extends StatefulWidget {
-  const SuperAdminPoleManagement({super.key});
+  final int initialView;
+
+  const SuperAdminPoleManagement({super.key, this.initialView = 0});
 
   @override
   State<SuperAdminPoleManagement> createState() =>
@@ -144,6 +146,7 @@ class _SuperAdminPoleManagementState extends State<SuperAdminPoleManagement> {
       orgName: 'All Municipalities',
       isLoading: _loading,
       errorMessage: _error,
+      initialView: widget.initialView,
       onRefresh: _loadPoles,
       onAddPole: () => _showCreateDialog(context),
       onGenerateQr: (p) => context.push('/poles/${p.id}/qr-customizer'),

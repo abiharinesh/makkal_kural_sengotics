@@ -126,12 +126,30 @@ bool _canReachRoute(UserModel user, String location) {
   const personalRoutes = {'/profile', '/profile/employee', '/change-password'};
   if (personalRoutes.contains(location)) return true;
   if (user.nav.isEmpty) return false;
-  return RoleNavigationConfig.routesFrom(user.nav).any(
+  final routes = RoleNavigationConfig.routesFrom(user.nav);
+  if (routes.contains('/pole-management') &&
+      (location == '/poles' || location.startsWith('/poles/'))) {
+    return true;
+  }
+  return routes.any(
     (route) => location == route || location.startsWith('$route/'),
   );
 }
 
 GoRouter createRouter(AuthBloc authBloc) {
+  Widget buildPoleManagementRoute(int initialView) {
+    final authState = authBloc.state;
+    final isSuperAdmin =
+        authState is Authenticated && authState.user.isPlatformAdmin;
+    if (isSuperAdmin) {
+      return SuperAdminPoleManagement(initialView: initialView);
+    }
+    return BlocProvider(
+      create: (_) => PoleBloc()..add(LoadPoles()),
+      child: PoleManagement(initialView: initialView),
+    );
+  }
+
   return GoRouter(
     initialLocation: '/login',
     refreshListenable: GoRouterRefreshStream(authBloc.stream),
@@ -532,36 +550,26 @@ GoRouter createRouter(AuthBloc authBloc) {
             builder: (context, state) => const ReportGenerationScreen(),
           ),
 
-          // Panchayat Admin Routes
+          // Panchayat Admin Routes (Street Lights)
           GoRoute(
             path: '/poles',
-            builder: (context, state) {
-              final authState = authBloc.state;
-              final isSuperAdmin =
-                  authState is Authenticated && authState.user.isPlatformAdmin;
-              if (isSuperAdmin) {
-                return const SuperAdminPoleManagement();
-              }
-              return BlocProvider(
-                create: (_) => PoleBloc()..add(LoadPoles()),
-                child: const PoleManagement(),
-              );
-            },
+            builder: (context, state) => buildPoleManagementRoute(0),
+          ),
+          GoRoute(
+            path: '/poles/gis-map',
+            builder: (context, state) => buildPoleManagementRoute(1),
+          ),
+          GoRoute(
+            path: '/poles/faulty',
+            builder: (context, state) => buildPoleManagementRoute(2),
+          ),
+          GoRoute(
+            path: '/poles/qr-sheets',
+            builder: (context, state) => buildPoleManagementRoute(3),
           ),
           GoRoute(
             path: '/pole-management',
-            builder: (context, state) {
-              final authState = authBloc.state;
-              final isSuperAdmin =
-                  authState is Authenticated && authState.user.isPlatformAdmin;
-              if (isSuperAdmin) {
-                return const SuperAdminPoleManagement();
-              }
-              return BlocProvider(
-                create: (_) => PoleBloc()..add(LoadPoles()),
-                child: const PoleManagement(),
-              );
-            },
+            builder: (context, state) => buildPoleManagementRoute(0),
           ),
           GoRoute(
             path: '/poles/:id/qr-customizer',
@@ -922,9 +930,15 @@ String _getTitle(String location) {
     case '/settings/document-templates':
       return 'Document templates';
     case '/poles':
+      return 'Street Lights — Pole Console';
+    case '/poles/gis-map':
+      return 'Street Lights — GIS Pole Map';
+    case '/poles/faulty':
+      return 'Street Lights — Faulty & Outages';
+    case '/poles/qr-sheets':
+      return 'Street Lights — QR Sheets & Stickers';
+    case '/pole-management':
       return 'Pole Management';
-	case '/pole-management':
-	  return 'Pole Management';
 	case '/voice-calls':
 	  return 'Voice Calls';
 	case '/voice-agent-logs':

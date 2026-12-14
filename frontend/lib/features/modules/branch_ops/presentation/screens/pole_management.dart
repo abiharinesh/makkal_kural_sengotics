@@ -9,7 +9,9 @@ import 'package:makkal_kural/features/modules/admin/presentation/widgets/poles_c
 import 'package:makkal_kural/features/modules/branch_ops/bloc/pole_bloc.dart';
 
 class PoleManagement extends StatelessWidget {
-  const PoleManagement({super.key});
+  final int initialView;
+
+  const PoleManagement({super.key, this.initialView = 0});
 
   void _showPoleFormDialog(BuildContext context, {PoleModel? existing}) {
     final poleNumC = TextEditingController(text: existing?.poleNumber ?? '');
@@ -173,6 +175,7 @@ class PoleManagement extends StatelessWidget {
           orgName: orgName,
           isLoading: state is PoleLoading,
           errorMessage: state is PoleError ? state.message : null,
+          initialView: initialView,
           onRefresh: () => context.read<PoleBloc>().add(LoadPoles()),
           onAddPole: canWrite ? () => _showPoleFormDialog(context) : null,
           onEditPole: canWrite
