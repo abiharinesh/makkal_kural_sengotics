@@ -1,5 +1,10 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:makkal_kural/config/api_config.dart';
+import 'package:makkal_kural/core/api/api_client.dart';
+import 'package:makkal_kural/core/download/browser_download.dart';
 import 'package:makkal_kural/core/models/pole_model.dart';
 
 class PolesConsoleView extends StatefulWidget {
@@ -132,6 +137,21 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
       if (_isFaulty(p)) return p;
     }
     return filtered.first;
+  }
+
+  void _openSingleQrPopup(PoleModel pole) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => _QrStickerPopupDialog(
+        pole: pole,
+        onOpenFullCustomizer: widget.onGenerateQr != null
+            ? () {
+                Navigator.of(ctx).pop();
+                widget.onGenerateQr!(pole);
+              }
+            : null,
+      ),
+    );
   }
 
   void _openQrSheetDialog(List<PoleModel> poles) {
@@ -1024,7 +1044,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                   children: [
                                     if (widget.onGenerateQr != null)
                                       InkWell(
-                                        onTap: () => widget.onGenerateQr!(p),
+                                        onTap: () => _openSingleQrPopup(p),
                                         borderRadius: BorderRadius.circular(6),
                                         child: Container(
                                           padding: const EdgeInsets.all(6),
@@ -1463,7 +1483,7 @@ class _PolesConsoleViewState extends State<PolesConsoleView> {
                                     if (widget.onGenerateQr != null)
                                       OutlinedButton(
                                         onPressed: () =>
-                                            widget.onGenerateQr!(sel),
+                                            _openSingleQrPopup(sel),
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: _textPrimary,
                                           side:
@@ -1813,4 +1833,294 @@ class _PoleGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _QrStickerPopupDialog extends StatefulWidget {
+  final PoleModel pole;
+  final VoidCallback? onOpenFullCustomizer;
+
+  const _QrStickerPopupDialog({
+    required this.pole,
+    this.onOpenFullCustomizer,
+  });
+
+  @override
+  State<_QrStickerPopupDialog> createState() => _QrStickerPopupDialogState();
+}
+
+class _QrStickerPopupDialogState extends State<_QrStickerPopupDialog> {
+  static const _teal = Color(0xFF0F766E);
+  static const _tealSoft = Color(0xFFCCFBF1);
+  static const _border = Color(0xFFE2E8F0);
+  static const _textPrimary = Color(0xFF0F172A);
+  static const _textSecondary = Color(0xFF475569);
+  static const _textMuted = Color(0xFF64748B);
+
+  final GlobalKey _stickerKey = GlobalKey();
+  bool _loadingUrl = true;
+  bool _exporting = false;
+  late String _qrUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _qrUrl = 'https://makkalkural.sengotics.com/public/report/${widget.pole.id}';
+    _loadQrUrl();
+  }
+
+  Future<void> _loadQrUrl() async {
+    try {
+      final res =
+          await ApiClient.instance.get(ApiConfig.publicQrUrl(widget.pole.id));
+      if (!mounted) return;
+      if (res is Map && res['url'] != null) {
+        setState(() {
+          _qrUrl = res['url'].toString();
+          _loadingUrl = false;
+        });
+        return;
+      }
+    } catch (_) {
+      // Fallback URL already initialized
+    }
+    if (mounted) setState(() => _loadingUrl = false);
+  }
+
+  Future<void> _downloadPng() async {
+    setState(() => _exporting = true);
+    try {
+      await Future.delayed(const Duration(milliseconds: 100));
+      final boundary =
+          _stickerKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) throw Exception('Sticker preview not ready');
+      final image = await boundary.toImage(pixelRatio: 3.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) throw Exception('Failed to encode PNG');
+      final poleNum = widget.pole.poleNumber ?? 'pole-${widget.pole.id}';
+      await saveBytes(
+        bytes: byteData.buffer.asUint8List(),
+        filename: 'sticker-$poleNum.png',
+        contentType: 'image/png',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Downloaded sticker-$poleNum.png'),
+            backgroundColor: _teal,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final poleNum = widget.pole.poleNumber ?? '#${widget.pole.id}';
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Design QR Sticker: Pole #$poleNum',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: _textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded,
+                        size: 18, color: _textMuted),
+                    onPressed: () => Navigator.of(context).pop(),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              RepaintBoundary(
+                key: _stickerKey,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 20,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _teal, width: 2),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'MAKKAL KURAL LOCAL BODY',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _teal,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Scan to report street light fault',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: _textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'பழுதுபார்க்க ஸ்கேன் செய்யவும்',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      if (_loadingUrl)
+                        const SizedBox(
+                          width: 140,
+                          height: 140,
+                          child: Center(
+                            child: CircularProgressIndicator(color: _teal),
+                          ),
+                        )
+                      else
+                        QrImageView(
+                          data: _qrUrl,
+                          size: 140,
+                          backgroundColor: Colors.white,
+                          eyeStyle: const QrEyeStyle(
+                            eyeShape: QrEyeShape.square,
+                            color: Color(0xFF0F172A),
+                          ),
+                          dataModuleStyle: const QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.square,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _tealSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'POLE NUMBER: $poleNum',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: _teal,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Helpline: +91 44 4761 4317',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: _textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _exporting ? null : _downloadPng,
+                      icon: _exporting
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.download_rounded, size: 16),
+                      label: const Text(
+                        'Download PNG',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _teal,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (widget.onOpenFullCustomizer != null) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: widget.onOpenFullCustomizer,
+                        icon: const Icon(Icons.tune_rounded, size: 15),
+                        label: const Text(
+                          'Full Editor',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _textPrimary,
+                          side: const BorderSide(color: _border),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
