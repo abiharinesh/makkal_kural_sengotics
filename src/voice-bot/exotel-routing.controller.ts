@@ -148,8 +148,7 @@ export class ExotelRoutingController {
         orderBy: { name: 'asc' },
       }),
       this.prisma.exotelBot.findMany({
-        where: { is_active: true },
-        orderBy: { updated_at: 'desc' },
+        orderBy: [{ is_active: 'desc' }, { updated_at: 'desc' }],
       }),
       this.prisma.exotelApplet.findMany({
         where: {

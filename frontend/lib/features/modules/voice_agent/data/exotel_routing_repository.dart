@@ -36,6 +36,7 @@ class ExotelSyncedBot {
   final List<String> supportedLanguages;
   final List<Map<String, dynamic>> toolsSnapshot;
   final String? description;
+  final bool isActive;
 
   const ExotelSyncedBot({
     required this.id,
@@ -48,6 +49,7 @@ class ExotelSyncedBot {
     this.supportedLanguages = const [],
     this.toolsSnapshot = const [],
     this.description,
+    this.isActive = true,
   });
 
   factory ExotelSyncedBot.fromJson(Map<String, dynamic> j) {
@@ -71,6 +73,7 @@ class ExotelSyncedBot {
               .toList()
           : const [],
       description: j['description']?.toString(),
+      isActive: j['is_active'] != false,
     );
   }
 }

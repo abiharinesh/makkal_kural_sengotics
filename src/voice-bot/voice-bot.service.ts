@@ -153,7 +153,7 @@ export class VoiceBotService {
       const assignment = await this.prisma.exotelBotAssignment.findFirst({
         where: {
           is_active: true,
-          bot: { bot_id: cleanBotId, is_active: true },
+          bot: { bot_id: cleanBotId },
           org_unit: activeOrgFilter,
         },
         include: { org_unit: true, bot: { select: { bot_id: true } } },
@@ -260,7 +260,7 @@ export class VoiceBotService {
           const bySeenBot = await this.prisma.exotelBotAssignment.findFirst({
             where: {
               is_active: true,
-              bot: { bot_id: interaction.bot_id, is_active: true },
+              bot: { bot_id: interaction.bot_id },
               org_unit: activeOrgFilter,
             },
             include: { org_unit: true },

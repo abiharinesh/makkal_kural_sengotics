@@ -581,6 +581,12 @@ class _ExotelBotRoutingPanelState extends State<ExotelBotRoutingPanel> {
                         ),
                       ),
                       _badge(
+                        b.isActive ? 'Active' : 'Inactive in Exotel',
+                        b.isActive ? _tealSoft : _amberSoft,
+                        b.isActive ? _tealText : _amber,
+                      ),
+                      const SizedBox(width: 6),
+                      _badge(
                         b.supportedLanguages.isEmpty
                             ? 'ta'
                             : b.supportedLanguages.join(', '),
@@ -623,6 +629,11 @@ class _ExotelBotRoutingPanelState extends State<ExotelBotRoutingPanel> {
               fontWeight: FontWeight.w700,
               color: _muted,
             ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Note: Exotel auto-sync pulls Custom Apps attached to an ExoPhone. Unlinked flows with EXOPHONES: None (no Exotel list API) can be added via Register Flow / Applet.',
+            style: TextStyle(fontSize: 11, color: _muted),
           ),
           const SizedBox(height: 6),
           ...cat.phones.map(
@@ -1030,7 +1041,8 @@ class _ExotelBotRoutingPanelState extends State<ExotelBotRoutingPanel> {
                         (b) => DropdownMenuItem<int?>(
                           value: b.id,
                           child: Text(
-                            '${b.botName} (${b.botId.substring(0, b.botId.length >= 8 ? 8 : b.botId.length)}...)',
+                            '${b.botName}${b.isActive ? '' : ' [Inactive]'} (${b.botId.substring(0, b.botId.length >= 8 ? 8 : b.botId.length)}...)',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       )

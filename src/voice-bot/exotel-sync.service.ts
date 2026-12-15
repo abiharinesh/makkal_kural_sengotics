@@ -190,28 +190,55 @@ export class ExotelSyncService {
   }
 
   async syncBots(tenantId?: string): Promise<{ synced: number; total: number; source?: string }> {
-    const urls = [
-      `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?limit=100`,
-      `https://voicebot.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?limit=100`,
+    const statusUrls: Array<{ url: string; label: string }> = [
+      {
+        url: `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?status=active&limit=100`,
+        label: 'active',
+      },
+      {
+        url: `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?status=inactive&limit=100`,
+        label: 'inactive',
+      },
+    ];
+    const fallbackUrls = [
+      `https://voicebot.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?status=active&limit=100`,
+      `https://voicebot.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?status=inactive&limit=100`,
       `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/bots`,
     ];
 
-    let bots: any[] = [];
+    const botsById = new Map<string, any>();
     let source = 'exotel_voicebot_v2';
-    for (const url of urls) {
+
+    const collectFromUrl = async (url: string) => {
       try {
         const data = await this.exotelFetch(url);
         const list = Array.isArray(data?.response)
           ? data.response
           : data?.bots ?? data?.data ?? data?.Bots ?? [];
-        if (Array.isArray(list) && list.length > 0) {
-          bots = list;
-          break;
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            const id = String(item?.id ?? item?.bot_id ?? item?.BotId ?? '');
+            if (id && !botsById.has(id)) {
+              botsById.set(id, item);
+            }
+          }
         }
       } catch (err) {
         this.logger.warn(`[SYNC-BOTS] ${url} failed: ${(err as Error).message}`);
       }
+    };
+
+    for (const entry of statusUrls) {
+      await collectFromUrl(entry.url);
     }
+    if (botsById.size === 0) {
+      for (const url of fallbackUrls) {
+        await collectFromUrl(url);
+      }
+    }
+
+    const bots = Array.from(botsById.values());
+    const assistantCache = new Map<string, any>();
 
     let synced = 0;
     for (const bot of bots) {
@@ -224,6 +251,7 @@ export class ExotelSyncService {
         ? bot.supported_languages.map((l: any) => String(l))
         : [];
       const webhookConfig = bot.webhook_config ?? null;
+      const botIsActive = bot.status ? String(bot.status).toLowerCase() === 'active' : true;
       let assistantName: string | null = null;
       let description: string | null = bot.description ?? bot.assistant_config?.description ?? null;
       let toolsSnapshot: any = null;
@@ -231,9 +259,13 @@ export class ExotelSyncService {
       // Enrich bot with attached Assistant & Tool Server entries
       if (assistantId) {
         try {
-          const aJson = await this.exotelFetch(
-            `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/assistants/${assistantId}`,
-          );
+          let aJson = assistantCache.get(assistantId);
+          if (!aJson) {
+            aJson = await this.exotelFetch(
+              `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/assistants/${assistantId}`,
+            );
+            assistantCache.set(assistantId, aJson);
+          }
           const aData = aJson?.response?.data ?? aJson?.data ?? {};
           assistantName = aData?.name ?? null;
           if (!description && aData?.description) description = String(aData.description);
@@ -279,11 +311,12 @@ export class ExotelSyncService {
           webhook_config: webhookConfig as any,
           tools_snapshot: toolsSnapshot as any,
           description,
-          is_active: bot.status ? String(bot.status).toLowerCase() === 'active' : true,
+          is_active: botIsActive,
         },
         update: {
           bot_name: botName,
           bot_version: version,
+          is_active: botIsActive,
           ...(assistantId ? { assistant_id: assistantId } : {}),
           ...(assistantName ? { assistant_name: assistantName } : {}),
           ...(supportedLanguages.length > 0 ? { supported_languages: supportedLanguages } : {}),
