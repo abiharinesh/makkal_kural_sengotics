@@ -51,6 +51,8 @@ class _AppScaffoldState extends State<AppScaffold> {
   static bool _isSolidWasteRoute(String route) =>
       route.startsWith('/municipality/solid-waste');
   static bool _isFacilitiesRoute(String route) => route.startsWith('/facilities');
+  static bool _isLifecycleRoute(String route) =>
+      route.startsWith('/asset-lifecycle');
 
   @override
   void initState() {
@@ -67,6 +69,9 @@ class _AppScaffoldState extends State<AppScaffold> {
     }
     if (_isFacilitiesRoute(widget.currentRoute)) {
       _expandedNavGroups.add('/facilities');
+    }
+    if (_isLifecycleRoute(widget.currentRoute)) {
+      _expandedNavGroups.add('/asset-lifecycle');
     }
   }
 
@@ -88,6 +93,10 @@ class _AppScaffoldState extends State<AppScaffold> {
     if (_isFacilitiesRoute(widget.currentRoute) &&
         !_isFacilitiesRoute(oldWidget.currentRoute)) {
       _expandedNavGroups.add('/facilities');
+    }
+    if (_isLifecycleRoute(widget.currentRoute) &&
+        !_isLifecycleRoute(oldWidget.currentRoute)) {
+      _expandedNavGroups.add('/asset-lifecycle');
     }
   }
 
@@ -773,6 +782,13 @@ class _AppScaffoldState extends State<AppScaffold> {
     ('/facilities/condition-history', 'Condition & Repair History'),
   ];
 
+  static const _lifecycleSubRoutes = [
+    ('/asset-lifecycle', 'Lifecycle Matrix'),
+    ('/asset-lifecycle/drinking-water', 'Drinking Water Points'),
+    ('/asset-lifecycle/public-toilets', 'Public Toilets'),
+    ('/asset-lifecycle/overhauls', 'Overhaul & Replacement'),
+  ];
+
   void _toggleNavGroup(String key) {
     setState(() {
       if (_expandedNavGroups.contains(key)) {
@@ -844,6 +860,19 @@ class _AppScaffoldState extends State<AppScaffold> {
             currentRoute: widget.currentRoute,
             subRoutes: _facilitiesSubRoutes,
             onToggleExpand: () => _toggleNavGroup('/facilities'),
+          ),
+        );
+      } else if (s.route == '/asset-lifecycle') {
+        widgets.add(
+          _ExpandableNavItem(
+            icon: s.icon,
+            label: s.label,
+            inSection: _isLifecycleRoute(widget.currentRoute),
+            expanded: _expandedNavGroups.contains('/asset-lifecycle'),
+            accentColor: roleAccent,
+            currentRoute: widget.currentRoute,
+            subRoutes: _lifecycleSubRoutes,
+            onToggleExpand: () => _toggleNavGroup('/asset-lifecycle'),
           ),
         );
       } else {

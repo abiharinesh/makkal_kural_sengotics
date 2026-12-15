@@ -107,10 +107,13 @@ export class AssetController {
       conditionRating?: number;
       isOperational?: boolean;
       actionType?: string;
+      lifecycleStage?: string;
+      cleanlinessScore?: number;
       summary: string;
       costInr?: number;
       inspectorNotes?: string;
       checklistResults?: Record<string, any>;
+      customDataPatch?: Record<string, any>;
     },
   ) {
     return this.service.logConditionOrRepair(

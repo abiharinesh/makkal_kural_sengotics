@@ -10,6 +10,8 @@ class FacilityTypes {
   static const String governmentOffice = 'government_office';
   static const String communityHall = 'community_hall';
   static const String publicMarket = 'public_market';
+  static const String drinkingWaterPoint = 'drinking_water_point';
+  static const String publicToilet = 'public_toilet';
 
   static const List<String> allCodes = [
     publicPark,
@@ -18,9 +20,27 @@ class FacilityTypes {
     governmentOffice,
     communityHall,
     publicMarket,
+    drinkingWaterPoint,
+    publicToilet,
   ];
 
-  static String get allCsv => allCodes.join(',');
+  static const List<String> facilityCodes = [
+    publicPark,
+    busStand,
+    parkingLot,
+    governmentOffice,
+    communityHall,
+    publicMarket,
+  ];
+
+  static const List<String> amenityCodes = [
+    drinkingWaterPoint,
+    publicToilet,
+  ];
+
+  static String get allCsv => facilityCodes.join(',');
+  static String get allAssetsCsv => allCodes.join(',');
+  static String get amenitiesCsv => amenityCodes.join(',');
 
   static String labelOf(String code) {
     switch (code) {
@@ -36,6 +56,10 @@ class FacilityTypes {
         return 'Community Hall';
       case publicMarket:
         return 'Public Market';
+      case drinkingWaterPoint:
+        return 'Drinking Water Point';
+      case publicToilet:
+        return 'Public Toilet';
       default:
         return code;
     }
@@ -55,6 +79,11 @@ class PublicFacility {
   final bool isOperational;
   final Map<String, dynamic> customData;
   final String? notes;
+  final String? manufacturer;
+  final String? modelNumber;
+  final String? serialNumber;
+  final DateTime? installedAt;
+  final DateTime? decommissionedAt;
   final DateTime? updatedAt;
   final DateTime? createdAt;
 
@@ -71,6 +100,11 @@ class PublicFacility {
     required this.isOperational,
     required this.customData,
     required this.notes,
+    this.manufacturer,
+    this.modelNumber,
+    this.serialNumber,
+    this.installedAt,
+    this.decommissionedAt,
     required this.updatedAt,
     required this.createdAt,
   });
@@ -92,6 +126,15 @@ class PublicFacility {
           ? rawCustom
           : (rawCustom is Map ? Map<String, dynamic>.from(rawCustom) : const {}),
       notes: json['notes']?.toString(),
+      manufacturer: json['manufacturer']?.toString(),
+      modelNumber: json['model_number']?.toString(),
+      serialNumber: json['serial_number']?.toString(),
+      installedAt: json['installed_at'] != null
+          ? DateTime.tryParse(json['installed_at'].toString())
+          : null,
+      decommissionedAt: json['decommissioned_at'] != null
+          ? DateTime.tryParse(json['decommissioned_at'].toString())
+          : null,
       updatedAt: json['updated_at'] != null
           ? DateTime.tryParse(json['updated_at'].toString())
           : null,
@@ -106,6 +149,25 @@ class PublicFacility {
   String get caretaker => (customData['caretaker'] ?? '').toString();
   String get caretakerPhone => (customData['caretaker_phone'] ?? '').toString();
   String get lastServiceDate => (customData['last_service_date'] ?? '').toString();
+  String get lifecycleStage {
+    final raw = (customData['lifecycle_stage'] ?? '').toString();
+    if (raw.isNotEmpty) return raw;
+    if (decommissionedAt != null) return 'decommissioned';
+    if (!isOperational) return 'under_repair';
+    if (conditionRating <= 2) return 'replacement_due';
+    if (conditionRating == 3) return 'preventive_maintenance';
+    return 'in_service';
+  }
+
+  String get warrantyExpiry => (customData['warranty_expiry'] ?? '').toString();
+  int get expectedLifeYears =>
+      (customData['expected_life_years'] as num?)?.toInt() ?? 15;
+  num get replacementCostInr =>
+      (customData['replacement_cost_inr'] as num?) ?? 350000;
+  int? get tdsPpm => (customData['tds_ppm'] as num?)?.toInt();
+  num? get chlorineMgL => customData['chlorine_mg_l'] as num?;
+  int? get cubiclesTotal => (customData['cubicles_total'] as num?)?.toInt();
+  int? get waterTankPct => (customData['water_tank_pct'] as num?)?.toInt();
   int get cleanlinessScore {
     final v = customData['cleanliness_score'];
     if (v is num) return v.toInt();
@@ -241,12 +303,16 @@ class FacilitiesRepository {
   Future<List<PublicFacility>> listFacilities({
     String? typesCsv,
     String? search,
+    bool includeAllTypes = false,
     bool forceRefresh = false,
   }) async {
     final params = <String, dynamic>{
-      'type': (typesCsv != null && typesCsv.isNotEmpty)
-          ? typesCsv
-          : FacilityTypes.allCsv,
+      if (!includeAllTypes)
+        'type': (typesCsv != null && typesCsv.isNotEmpty)
+            ? typesCsv
+            : FacilityTypes.allCsv,
+      if (includeAllTypes && typesCsv != null && typesCsv.isNotEmpty)
+        'type': typesCsv,
       'take': '100',
       if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
     };
@@ -269,6 +335,9 @@ class FacilitiesRepository {
     required String address,
     double? latitude,
     double? longitude,
+    String? manufacturer,
+    String? modelNumber,
+    String? serialNumber,
     int conditionRating = 4,
     String? notes,
     Map<String, dynamic>? customData,
@@ -282,6 +351,12 @@ class FacilitiesRepository {
         'address': address,
         if (latitude != null) 'latitude': latitude,
         if (longitude != null) 'longitude': longitude,
+        if (manufacturer != null && manufacturer.isNotEmpty)
+          'manufacturer': manufacturer,
+        if (modelNumber != null && modelNumber.isNotEmpty)
+          'modelNumber': modelNumber,
+        if (serialNumber != null && serialNumber.isNotEmpty)
+          'serialNumber': serialNumber,
         'conditionRating': conditionRating,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
         if (customData != null) 'customData': customData,
@@ -306,11 +381,13 @@ class FacilitiesRepository {
     required int conditionRating,
     required bool isOperational,
     required String actionType,
+    String? lifecycleStage,
     required String summary,
     num? costInr,
     int? cleanlinessScore,
     String? inspectorNotes,
     Map<String, bool>? checklistResults,
+    Map<String, dynamic>? customDataPatch,
   }) async {
     await _api.post(
       '/api/assets/$id/condition',
@@ -318,12 +395,15 @@ class FacilitiesRepository {
         'conditionRating': conditionRating,
         'isOperational': isOperational,
         'actionType': actionType,
+        if (lifecycleStage != null && lifecycleStage.isNotEmpty)
+          'lifecycleStage': lifecycleStage,
         'summary': summary,
         if (costInr != null) 'costInr': costInr,
         if (cleanlinessScore != null) 'cleanlinessScore': cleanlinessScore,
         if (inspectorNotes != null && inspectorNotes.isNotEmpty)
           'inspectorNotes': inspectorNotes,
         if (checklistResults != null) 'checklistResults': checklistResults,
+        if (customDataPatch != null) 'customDataPatch': customDataPatch,
       },
     );
   }

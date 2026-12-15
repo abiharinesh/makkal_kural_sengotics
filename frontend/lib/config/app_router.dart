@@ -86,6 +86,7 @@ import 'package:makkal_kural/features/modules/dms/presentation/dms_explorer_scre
 import 'package:makkal_kural/features/modules/audit/presentation/audit_log_inspector_screen.dart';
 import 'package:makkal_kural/features/modules/solid_waste/presentation/screens/solid_waste_screen.dart';
 import 'package:makkal_kural/features/modules/facilities/presentation/public_facilities_screen.dart';
+import 'package:makkal_kural/features/modules/asset_lifecycle/presentation/asset_lifecycle_amenities_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_list_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_detail_screen.dart';
 import 'package:makkal_kural/features/modules/building_permits/presentation/screens/building_permit_form_screen.dart';
@@ -844,6 +845,26 @@ GoRouter createRouter(AuthBloc authBloc) {
             builder: (context, state) =>
                 const PublicFacilitiesScreen(initialIndex: 5),
           ),
+          GoRoute(
+            path: '/asset-lifecycle',
+            builder: (context, state) =>
+                const AssetLifecycleAmenitiesScreen(initialIndex: 0),
+          ),
+          GoRoute(
+            path: '/asset-lifecycle/drinking-water',
+            builder: (context, state) =>
+                const AssetLifecycleAmenitiesScreen(initialIndex: 1),
+          ),
+          GoRoute(
+            path: '/asset-lifecycle/public-toilets',
+            builder: (context, state) =>
+                const AssetLifecycleAmenitiesScreen(initialIndex: 2),
+          ),
+          GoRoute(
+            path: '/asset-lifecycle/overhauls',
+            builder: (context, state) =>
+                const AssetLifecycleAmenitiesScreen(initialIndex: 3),
+          ),
 
           // Phase 11 — Building Permits & Plan Approval
           GoRoute(
@@ -1058,6 +1079,14 @@ String _getTitle(String location) {
       return 'Public Market Hygiene';
     case '/facilities/condition-history':
       return 'Asset Condition & Repair History';
+    case '/asset-lifecycle':
+      return 'Asset Lifecycle & Public Amenities';
+    case '/asset-lifecycle/drinking-water':
+      return 'Public Drinking Water Points';
+    case '/asset-lifecycle/public-toilets':
+      return 'Public Toilets & SBM Complexes';
+    case '/asset-lifecycle/overhauls':
+      return 'Asset Overhaul & Replacement';
     case '/municipality/building-permits':
       return 'Building Permits';
     case '/municipality/building-permits/new':

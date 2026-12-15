@@ -11,6 +11,7 @@ export class CreateAssetDto {
   tenantId: string;
   orgUnitId?: number;
   assetTypeCode: string;  // references MasterValue code
+  assetCode?: string;
   name?: string;
   latitude?: number;
   longitude?: number;
@@ -55,8 +56,10 @@ export class AssetService {
       resolvedOrgUnitId = firstOrg.id;
     }
 
-    // Generate asset code: e.g., AST-000042
-    const assetCode = await this.numberGen.next(dto.tenantId, 'asset', resolvedOrgUnitId);
+    // Generate asset code: e.g., AST-000042 unless caller supplied one
+    const assetCode =
+      dto.assetCode?.trim() ||
+      (await this.numberGen.next(dto.tenantId, 'asset', resolvedOrgUnitId));
 
     const asset = await this.prisma.asset.create({
       data: {
@@ -180,10 +183,13 @@ export class AssetService {
       conditionRating?: number;
       isOperational?: boolean;
       actionType?: string;
+      lifecycleStage?: string;
+      cleanlinessScore?: number;
       summary: string;
       costInr?: number;
       inspectorNotes?: string;
       checklistResults?: Record<string, any>;
+      customDataPatch?: Record<string, any>;
     },
     userId: number,
   ) {
@@ -192,7 +198,10 @@ export class AssetService {
       body.conditionRating != null
         ? Math.max(1, Math.min(5, Math.round(body.conditionRating)))
         : existing.condition_rating ?? 5;
-    const nextOperational = body.isOperational ?? existing.is_operational;
+    const isDecommissioned = body.lifecycleStage === 'decommissioned';
+    const nextOperational = isDecommissioned
+      ? false
+      : (body.isOperational ?? existing.is_operational);
     const prevCustom =
       existing.custom_data && typeof existing.custom_data === 'object'
         ? (existing.custom_data as Record<string, any>)
@@ -200,10 +209,14 @@ export class AssetService {
 
     const updatedCustom: Record<string, any> = {
       ...prevCustom,
+      ...(body.customDataPatch ?? {}),
       last_maintenance_action: body.actionType ?? 'condition_update',
       last_repair_summary: body.summary,
       last_maintained_at: new Date().toISOString(),
+      ...(body.lifecycleStage != null && { lifecycle_stage: body.lifecycleStage }),
+      ...(body.cleanlinessScore != null && { cleanliness_score: body.cleanlinessScore }),
       ...(body.costInr != null && { last_repair_cost_inr: body.costInr }),
+      ...(body.checklistResults != null && { checklist: body.checklistResults }),
     };
 
     const updated = await this.prisma.asset.update({
@@ -211,6 +224,11 @@ export class AssetService {
       data: {
         condition_rating: nextRating,
         is_operational: nextOperational,
+        decommissioned_at: isDecommissioned
+          ? new Date()
+          : body.lifecycleStage
+            ? null
+            : existing.decommissioned_at,
         custom_data: updatedCustom as any,
       },
       include: { images: true },
