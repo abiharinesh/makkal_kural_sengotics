@@ -7,6 +7,7 @@ import 'package:makkal_kural/config/api_config.dart';
 import 'package:makkal_kural/config/app_theme.dart';
 import 'package:makkal_kural/core/api/api_client.dart';
 import 'package:makkal_kural/features/modules/voice_agent/data/voice_agent_repository.dart';
+import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/exotel_bot_routing_panel.dart';
 import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/voice_agent_audio_player.dart';
 
 /// Unified AI Voice Agent console matching the Makkal Kural design system:
@@ -15,7 +16,9 @@ import 'package:makkal_kural/features/modules/voice_agent/presentation/widgets/v
 /// 3. Split-pane Interactions table + Audio & Chat Transcript / Details inspector
 /// 4. Exotel Webhooks & Analytics card + Raw Payload Preview
 class VoiceAgentConsoleScreen extends StatefulWidget {
-  const VoiceAgentConsoleScreen({super.key});
+  final int initialIndex;
+
+  const VoiceAgentConsoleScreen({super.key, this.initialIndex = 0});
 
   @override
   State<VoiceAgentConsoleScreen> createState() =>
@@ -42,6 +45,7 @@ class _VoiceAgentConsoleScreenState extends State<VoiceAgentConsoleScreen> {
   int _rowsPerPage = 20;
   int _pageIndex = 0;
   int _detailTabIndex = 0; // 0 = Transcript, 1 = Details
+  bool _showRouting = false;
 
   static const _indigo = Color(0xFF4F46E5);
   static const _indigoSoft = Color(0xFFEEF2FF);
@@ -56,7 +60,16 @@ class _VoiceAgentConsoleScreenState extends State<VoiceAgentConsoleScreen> {
   @override
   void initState() {
     super.initState();
+    _showRouting = widget.initialIndex == 2;
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant VoiceAgentConsoleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialIndex != oldWidget.initialIndex) {
+      setState(() => _showRouting = widget.initialIndex == 2);
+    }
   }
 
   @override
@@ -179,34 +192,40 @@ class _VoiceAgentConsoleScreenState extends State<VoiceAgentConsoleScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _pageHeader(),
+            const SizedBox(height: 12),
+            _modeTabStrip(),
             const SizedBox(height: 18),
-            _kpiRow(),
-            const SizedBox(height: 16),
-            _voiceCallsCard(),
-            const SizedBox(height: 16),
-            if (isWide)
-              SizedBox(
-                height: 540,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 11, child: _interactionsTableCard(filtered)),
-                    if (_selected != null) ...[
-                      const SizedBox(width: 16),
-                      Expanded(flex: 9, child: _inspectorCard(_selected!)),
-                    ],
-                  ],
-                ),
-              )
+            if (_showRouting)
+              const ExotelBotRoutingPanel()
             else ...[
-              SizedBox(height: 420, child: _interactionsTableCard(filtered)),
-              if (_selected != null) ...[
-                const SizedBox(height: 16),
-                SizedBox(height: 500, child: _inspectorCard(_selected!)),
+              _kpiRow(),
+              const SizedBox(height: 16),
+              _voiceCallsCard(),
+              const SizedBox(height: 16),
+              if (isWide)
+                SizedBox(
+                  height: 540,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 11, child: _interactionsTableCard(filtered)),
+                      if (_selected != null) ...[
+                        const SizedBox(width: 16),
+                        Expanded(flex: 9, child: _inspectorCard(_selected!)),
+                      ],
+                    ],
+                  ),
+                )
+              else ...[
+                SizedBox(height: 420, child: _interactionsTableCard(filtered)),
+                if (_selected != null) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(height: 500, child: _inspectorCard(_selected!)),
+                ],
               ],
+              const SizedBox(height: 16),
+              _webhooksAnalyticsCard(),
             ],
-            const SizedBox(height: 16),
-            _webhooksAnalyticsCard(),
           ],
         ),
       ),
@@ -243,6 +262,62 @@ class _VoiceAgentConsoleScreenState extends State<VoiceAgentConsoleScreen> {
           tooltip: 'Refresh console',
         ),
       ],
+    );
+  }
+
+  Widget _modeTabStrip() {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _modeTabButton(
+          label: 'Calls & Bot Transcripts',
+          icon: Icons.record_voice_over_rounded,
+          active: !_showRouting,
+          onTap: () => setState(() => _showRouting = false),
+        ),
+        _modeTabButton(
+          label: 'Exotel Bot & Applet Routing',
+          icon: Icons.hub_outlined,
+          active: _showRouting,
+          onTap: () => setState(() => _showRouting = true),
+        ),
+      ],
+    );
+  }
+
+  Widget _modeTabButton({
+    required String label,
+    required IconData icon,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? _indigo : Colors.white,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: active ? _indigo : _border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: active ? Colors.white : _indigo),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: active ? Colors.white : AppTheme.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

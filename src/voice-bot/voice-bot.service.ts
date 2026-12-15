@@ -101,64 +101,251 @@ export class VoiceBotService {
     return 'general';
   }
 
-  private async resolveOrgUnitForBot(data: {
+  public async resolveBotRoutingContext(data: {
+    tool_secret?: string;
+    bot_key?: string;
     org_unit_id?: number | string;
     branch_code?: string;
     voice_agent_number?: string;
     call_to?: string;
     landing_number?: string;
     bot_id?: string;
+    flow_id?: string;
+    app_id?: string;
+    call_sid?: string;
+    session_id?: string;
     pole_id?: string;
-  }) {
+  }): Promise<{
+    orgUnit: any | null;
+    resolvedBy: string;
+    matchedBotId: string | null;
+    matchedFlowId: string | null;
+  }> {
+    const activeOrgFilter = { is_active: true, is_deleted: false };
+    const candidateKey = data.bot_key?.trim() || '';
+
+    // 1. Scoped tool_secret (from Bearer token, x-exotel-tool-secret, or :botKey)
+    const secret =
+      data.tool_secret?.trim() ||
+      (candidateKey.startsWith('exo_tool_') ? candidateKey : '');
+    if (secret) {
+      const bySecret = await this.prisma.exotelBotAssignment.findFirst({
+        where: { tool_secret: secret, is_active: true, org_unit: activeOrgFilter },
+        include: { org_unit: true, bot: { select: { bot_id: true } } },
+      });
+      if (bySecret?.org_unit) {
+        return {
+          orgUnit: bySecret.org_unit,
+          resolvedBy: 'tool_secret',
+          matchedBotId: bySecret.bot?.bot_id ?? null,
+          matchedFlowId: bySecret.flow_id ?? null,
+        };
+      }
+    }
+
+    // 2. Exotel Bot ID (header / param / query / body / :botKey)
+    const botCandidates = [
+      data.bot_id?.trim(),
+      candidateKey && !candidateKey.startsWith('exo_tool_') ? candidateKey : undefined,
+    ].filter((v): v is string => Boolean(v));
+
+    for (const cleanBotId of botCandidates) {
+      const assignment = await this.prisma.exotelBotAssignment.findFirst({
+        where: {
+          is_active: true,
+          bot: { bot_id: cleanBotId, is_active: true },
+          org_unit: activeOrgFilter,
+        },
+        include: { org_unit: true, bot: { select: { bot_id: true } } },
+        orderBy: { created_at: 'desc' },
+      });
+      if (assignment?.org_unit) {
+        return {
+          orgUnit: assignment.org_unit,
+          resolvedBy: 'bot_id_assignment',
+          matchedBotId: assignment.bot?.bot_id ?? cleanBotId,
+          matchedFlowId: assignment.flow_id ?? null,
+        };
+      }
+    }
+
+    // 3. App Bazaar Flow / Applet ID (header / param / :botKey)
+    const flowCandidates = [
+      data.flow_id?.trim(),
+      data.app_id?.trim(),
+      candidateKey && /^\d+$/.test(candidateKey) ? candidateKey : undefined,
+    ].filter((v): v is string => Boolean(v));
+
+    for (const cleanFlowId of flowCandidates) {
+      const byAssignFlow = await this.prisma.exotelBotAssignment.findFirst({
+        where: { flow_id: cleanFlowId, is_active: true, org_unit: activeOrgFilter },
+        include: { org_unit: true, bot: { select: { bot_id: true } } },
+        orderBy: { created_at: 'desc' },
+      });
+      if (byAssignFlow?.org_unit) {
+        return {
+          orgUnit: byAssignFlow.org_unit,
+          resolvedBy: 'flow_id_assignment',
+          matchedBotId: byAssignFlow.bot?.bot_id ?? null,
+          matchedFlowId: cleanFlowId,
+        };
+      }
+
+      const byPhoneFlow = await this.prisma.exotelPhoneNumber.findFirst({
+        where: { flow_id: cleanFlowId, is_active: true, assigned_org: activeOrgFilter },
+        include: { assigned_org: true },
+      });
+      if (byPhoneFlow?.assigned_org) {
+        return {
+          orgUnit: byPhoneFlow.assigned_org,
+          resolvedBy: 'phone_flow_id',
+          matchedBotId: null,
+          matchedFlowId: cleanFlowId,
+        };
+      }
+
+      const byApplet = await this.prisma.exotelApplet.findFirst({
+        where: { flow_id: cleanFlowId, is_active: true },
+        include: {
+          bot: {
+            include: {
+              assignments: {
+                where: { is_active: true, org_unit: activeOrgFilter },
+                include: { org_unit: true },
+                take: 1,
+              },
+            },
+          },
+        },
+      });
+      if (byApplet?.bot?.assignments?.[0]?.org_unit) {
+        return {
+          orgUnit: byApplet.bot.assignments[0].org_unit,
+          resolvedBy: 'applet_bot_assignment',
+          matchedBotId: byApplet.bot.bot_id,
+          matchedFlowId: cleanFlowId,
+        };
+      }
+    }
+
+    // 4. Live session/call bridge via recorded ExotelInteraction (session_start)
+    const callSidOrSession = (data.call_sid || data.session_id || '').trim();
+    if (callSidOrSession) {
+      const interaction = await this.prisma.exotelInteraction.findFirst({
+        where: {
+          OR: [
+            { call_sid: callSidOrSession },
+            { interaction_id: callSidOrSession },
+          ],
+        },
+        orderBy: { started_at: 'desc' },
+      });
+      if (interaction) {
+        const meta: any = interaction.metadata || {};
+        const orgFromSession = meta?._webhook_meta?.org_unit_id;
+        if (orgFromSession) {
+          const unit = await this.prisma.orgUnit.findFirst({
+            where: { id: Number(orgFromSession), ...activeOrgFilter },
+          });
+          if (unit) {
+            return {
+              orgUnit: unit,
+              resolvedBy: 'session_call_sid',
+              matchedBotId: interaction.bot_id ?? null,
+              matchedFlowId: null,
+            };
+          }
+        }
+        if (interaction.bot_id) {
+          const bySeenBot = await this.prisma.exotelBotAssignment.findFirst({
+            where: {
+              is_active: true,
+              bot: { bot_id: interaction.bot_id, is_active: true },
+              org_unit: activeOrgFilter,
+            },
+            include: { org_unit: true },
+          });
+          if (bySeenBot?.org_unit) {
+            return {
+              orgUnit: bySeenBot.org_unit,
+              resolvedBy: 'session_bot_id',
+              matchedBotId: interaction.bot_id,
+              matchedFlowId: bySeenBot.flow_id ?? null,
+            };
+          }
+        }
+      }
+    }
+
+    // 5. ExoPhone / Trunk SIP DID / Normalized Last-10-Digit Number
+    const targetNumber = (data.voice_agent_number || data.call_to || data.landing_number || '').trim();
+    if (targetNumber) {
+      const digits10 = targetNumber.replace(/\D/g, '').slice(-10);
+      const unitByPhone = await this.prisma.orgUnit.findFirst({
+        where: {
+          ...activeOrgFilter,
+          OR: [
+            { voice_agent_number: targetNumber },
+            ...(digits10.length >= 8 ? [{ voice_agent_number: { endsWith: digits10 } }] : []),
+          ],
+        },
+      });
+      if (unitByPhone) {
+        return {
+          orgUnit: unitByPhone,
+          resolvedBy: 'voice_agent_number',
+          matchedBotId: null,
+          matchedFlowId: null,
+        };
+      }
+
+      const phone = await this.prisma.exotelPhoneNumber.findFirst({
+        where: {
+          is_active: true,
+          assigned_org: activeOrgFilter,
+          OR: [
+            { phone_number: targetNumber },
+            { sip_did: targetNumber },
+            ...(digits10.length >= 8
+              ? [{ phone_number: { endsWith: digits10 } }, { sip_did: { endsWith: digits10 } }]
+              : []),
+          ],
+        },
+        include: { assigned_org: true },
+      });
+      if (phone?.assigned_org) {
+        return {
+          orgUnit: phone.assigned_org,
+          resolvedBy: phone.sip_did === targetNumber ? 'sip_did' : 'exotel_phone_number',
+          matchedBotId: null,
+          matchedFlowId: phone.flow_id ?? null,
+        };
+      }
+    }
+
+    // 6. Explicit org_unit_id or branch_code fallback
     if (data.org_unit_id != null) {
       const id = Number(data.org_unit_id);
       if (Number.isInteger(id) && id > 0) {
         const unit = await this.prisma.orgUnit.findFirst({
-          where: { id, is_active: true, is_deleted: false },
+          where: { id, ...activeOrgFilter },
         });
-        if (unit) return unit;
+        if (unit) {
+          return { orgUnit: unit, resolvedBy: 'org_unit_id', matchedBotId: null, matchedFlowId: null };
+        }
       }
     }
 
     if (data.branch_code) {
       const unit = await this.prisma.orgUnit.findFirst({
-        where: { branch_code: data.branch_code.trim(), is_active: true, is_deleted: false },
+        where: { branch_code: data.branch_code.trim(), ...activeOrgFilter },
       });
-      if (unit) return unit;
-    }
-
-    const targetNumber = (data.voice_agent_number || data.call_to || data.landing_number || '').trim();
-    if (targetNumber) {
-      const unit = await this.prisma.orgUnit.findFirst({
-        where: { voice_agent_number: targetNumber, is_active: true, is_deleted: false },
-      });
-      if (unit) return unit;
-
-      const phone = await this.prisma.exotelPhoneNumber.findFirst({
-        where: { phone_number: targetNumber, is_active: true },
-      });
-      if (phone?.assigned_org_id) {
-        const assignedUnit = await this.prisma.orgUnit.findFirst({
-          where: { id: phone.assigned_org_id, is_active: true, is_deleted: false },
-        });
-        if (assignedUnit) return assignedUnit;
+      if (unit) {
+        return { orgUnit: unit, resolvedBy: 'branch_code', matchedBotId: null, matchedFlowId: null };
       }
     }
 
-    if (data.bot_id) {
-      const cleanBotId = String(data.bot_id).trim();
-      const assignment = await this.prisma.exotelBotAssignment.findFirst({
-        where: {
-          is_active: true,
-          bot: { bot_id: cleanBotId, is_active: true },
-          org_unit: { is_active: true, is_deleted: false },
-        },
-        include: { org_unit: true },
-        orderBy: { created_at: 'desc' },
-      });
-      if (assignment?.org_unit) return assignment.org_unit;
-    }
-
+    // 7. Unique pole_id match fallback
     if (data.pole_id) {
       const cleanPole = String(data.pole_id).trim();
       const poles = await this.prisma.electricPole.findMany({
@@ -167,17 +354,22 @@ export class VoiceBotService {
             { keypad_id: cleanPole },
             { pole_number: { equals: cleanPole, mode: 'insensitive' } },
           ],
-          org_unit: { is_active: true, is_deleted: false },
+          org_unit: activeOrgFilter,
         },
         include: { org_unit: true },
         take: 2,
       });
       if (poles.length === 1 && poles[0].org_unit) {
-        return poles[0].org_unit;
+        return { orgUnit: poles[0].org_unit, resolvedBy: 'unique_pole', matchedBotId: null, matchedFlowId: null };
       }
     }
 
-    return null;
+    return { orgUnit: null, resolvedBy: 'unresolved', matchedBotId: null, matchedFlowId: null };
+  }
+
+  private async resolveOrgUnitForBot(data: any) {
+    const ctx = await this.resolveBotRoutingContext(data);
+    return ctx.orgUnit;
   }
 
   private async pickFieldWorker(
@@ -235,17 +427,26 @@ export class VoiceBotService {
     voice_agent_number?: string;
     branch_code?: string;
     org_unit_id?: number | string;
+    bot_key?: string;
+    bot_id?: string;
+    flow_id?: string;
+    app_id?: string;
+    call_sid?: string;
+    session_id?: string;
+    tool_secret?: string;
   }): Promise<{
     success: boolean;
     complaint_id: string;
     service: string;
     ward: number | null;
     branch: string | null;
+    resolved_by?: string;
     message: string;
   }> {
     this.logger.log(`[BOT-TOOL] Received complaint from AI bot: ${JSON.stringify(data)}`);
 
-    const orgUnit = await this.resolveOrgUnitForBot(data);
+    const routing = await this.resolveBotRoutingContext(data);
+    const orgUnit = routing.orgUnit;
     const orgUnitId = orgUnit?.id ?? null;
 
     let wardId: number | null = null;
@@ -379,6 +580,7 @@ export class VoiceBotService {
       service: serviceType,
       ward: resolvedWardNumber,
       branch: orgUnit?.name ?? null,
+      resolved_by: routing.resolvedBy,
       message: orgUnit
         ? `Complaint #${formattedId} successfully registered for ${orgUnit.name}.`
         : `Complaint #${formattedId} queued for manual branch routing review.`,
@@ -391,9 +593,19 @@ export class VoiceBotService {
     service_type?: string;
     branch_code?: string;
     org_unit_id?: number | string;
+    bot_key?: string;
+    bot_id?: string;
+    flow_id?: string;
+    app_id?: string;
+    call_sid?: string;
+    session_id?: string;
+    call_to?: string;
+    tool_secret?: string;
   }): Promise<{
     success: boolean;
     total_complaints: number;
+    branch?: string | null;
+    resolved_by?: string;
     complaints: Array<{
       complaint_id: string;
       service_type: string;
@@ -409,6 +621,20 @@ export class VoiceBotService {
     this.logger.log(`[BOT-TOOL] Fetching complaints for: ${JSON.stringify(data)}`);
 
     try {
+      const routing = await this.resolveBotRoutingContext(data);
+      const orgUnit = routing.orgUnit;
+      if (!orgUnit && !data.complaint_id) {
+        return {
+          success: false,
+          total_complaints: 0,
+          branch: null,
+          resolved_by: routing.resolvedBy,
+          complaints: [],
+          message: 'Bot or applet routing is not mapped to any municipality. Assign the bot/applet in Bot & Applet Routing.',
+          tracking_info: 'Ask an administrator to map this Exotel bot or flow ID to a local body.',
+        };
+      }
+
       const whereConditions: any[] = [];
 
       if (data.complaint_id) {
@@ -434,7 +660,6 @@ export class VoiceBotService {
         });
       }
 
-      const orgUnit = await this.resolveOrgUnitForBot(data);
       const records = await this.prisma.complaint.findMany({
         where: {
           ...(orgUnit ? { org_unit_id: orgUnit.id } : {}),
@@ -476,6 +701,8 @@ export class VoiceBotService {
       return {
         success: true,
         total_complaints: count,
+        branch: orgUnit?.name ?? null,
+        resolved_by: routing.resolvedBy,
         complaints: complaintsList,
         message,
         tracking_info:
@@ -499,9 +726,19 @@ export class VoiceBotService {
     area_name?: string;
     branch_code?: string;
     org_unit_id?: number | string;
+    bot_key?: string;
+    bot_id?: string;
+    flow_id?: string;
+    app_id?: string;
+    call_sid?: string;
+    session_id?: string;
+    call_to?: string;
+    tool_secret?: string;
   }): Promise<{
     success: boolean;
     found: boolean;
+    branch?: string | null;
+    resolved_by?: string;
     pole_details?: {
       pole_number: string;
       keypad_id: string | null;
@@ -526,7 +763,19 @@ export class VoiceBotService {
     this.logger.log(`[BOT-TOOL] Infrastructure lookup: ${JSON.stringify(data)}`);
 
     try {
-      const orgUnit = await this.resolveOrgUnitForBot(data);
+      const routing = await this.resolveBotRoutingContext(data);
+      const orgUnit = routing.orgUnit;
+      if (!orgUnit && !data.pole_id) {
+        return {
+          success: false,
+          found: false,
+          branch: null,
+          resolved_by: routing.resolvedBy,
+          pole_details: null,
+          ward_details: null,
+          message: 'Bot/applet is not assigned to a municipal body yet. Please map it in Bot & Applet Routing.',
+        };
+      }
       const orgFilter = orgUnit ? { org_unit_id: orgUnit.id } : {};
 
       let poleResult: any = null;
@@ -590,7 +839,7 @@ export class VoiceBotService {
           if (rawArea.includes(ta.toLowerCase())) tokens.push(...enList);
         }
         rawArea.split(/[\s,;-]+/).forEach((w) => {
-          if (w.length > 2) tokens.push(w);
+          if (w.length >= 2) tokens.push(w);
         });
 
         const dbPoles = await this.prisma.electricPole.findMany({
@@ -608,16 +857,30 @@ export class VoiceBotService {
               const pNo = (p.pole_number || '').toLowerCase();
               const wName = `${p.ward?.name_en || ''} ${p.ward?.name_ta || ''}`.toLowerCase();
               let score = p.ward_id ? 5 : 0;
-              for (const t of tokens) {
-                if (lmStr.includes(t)) score += 4;
-                if (pNo.includes(t)) score += 5;
-                if (wName.includes(t)) score += 3;
+              let hits = 0;
+              if (rawArea.length >= 3 && (lmStr.includes(rawArea) || wName.includes(rawArea))) {
+                score += 10;
+                hits += 2;
               }
-              return { pole: p, score };
+              for (const t of tokens) {
+                if (lmStr.includes(t)) {
+                  score += 4;
+                  hits++;
+                }
+                if (pNo.includes(t)) {
+                  score += 5;
+                  hits++;
+                }
+                if (wName.includes(t)) {
+                  score += 3;
+                  hits++;
+                }
+              }
+              return { pole: p, score, hits };
             })
             .sort((a, b) => b.score - a.score);
 
-          const topMatches = scored.filter((s) => s.score > 5);
+          const topMatches = scored.filter((s) => s.hits > 0);
           if (topMatches.length > 0 && !poleResult) {
             const best = topMatches[0].pole;
             poleResult = {
@@ -690,6 +953,8 @@ export class VoiceBotService {
       return {
         success: true,
         found: isFound,
+        branch: orgUnit?.name ?? null,
+        resolved_by: routing.resolvedBy,
         pole_details: poleResult,
         ward_details: wardResult,
         candidate_poles: candidatePoles.map((p) => ({
@@ -903,13 +1168,19 @@ export class VoiceBotService {
 
       const landingNumber = payload.landing_number || payload.call_to || payload.To || null;
       const interactionId = payload.interaction_id || sessionId || conversationId || payload.id || callSid;
-      const botId = payload.bot_id ? String(payload.bot_id) : null;
+      const botId = payload.bot_id ? String(payload.bot_id) : (payload.bot_key ? String(payload.bot_key) : null);
+      const flowId = payload.flow_id || payload.app_id || null;
 
       const orgUnit = await this.resolveOrgUnitForBot({
+        tool_secret: payload.tool_secret,
+        bot_key: payload.bot_key,
         org_unit_id: payload.org_unit_id,
         branch_code: payload.branch_code,
         landing_number: landingNumber ? String(landingNumber) : undefined,
+        call_sid: callSid ? String(callSid) : undefined,
+        session_id: sessionId ? String(sessionId) : undefined,
         bot_id: botId ?? undefined,
+        flow_id: flowId ? String(flowId) : undefined,
       });
 
       const sessionConstants: Record<string, string> = orgUnit

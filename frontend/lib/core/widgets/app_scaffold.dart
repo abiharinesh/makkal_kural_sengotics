@@ -53,6 +53,8 @@ class _AppScaffoldState extends State<AppScaffold> {
   static bool _isFacilitiesRoute(String route) => route.startsWith('/facilities');
   static bool _isLifecycleRoute(String route) =>
       route.startsWith('/asset-lifecycle');
+  static bool _isVoiceAgentRoute(String route) =>
+      route.startsWith('/voice-agent');
 
   @override
   void initState() {
@@ -72,6 +74,9 @@ class _AppScaffoldState extends State<AppScaffold> {
     }
     if (_isLifecycleRoute(widget.currentRoute)) {
       _expandedNavGroups.add('/asset-lifecycle');
+    }
+    if (_isVoiceAgentRoute(widget.currentRoute)) {
+      _expandedNavGroups.add('/voice-agent');
     }
   }
 
@@ -97,6 +102,10 @@ class _AppScaffoldState extends State<AppScaffold> {
     if (_isLifecycleRoute(widget.currentRoute) &&
         !_isLifecycleRoute(oldWidget.currentRoute)) {
       _expandedNavGroups.add('/asset-lifecycle');
+    }
+    if (_isVoiceAgentRoute(widget.currentRoute) &&
+        !_isVoiceAgentRoute(oldWidget.currentRoute)) {
+      _expandedNavGroups.add('/voice-agent');
     }
   }
 
@@ -789,6 +798,11 @@ class _AppScaffoldState extends State<AppScaffold> {
     ('/asset-lifecycle/overhauls', 'Overhaul & Replacement'),
   ];
 
+  static const _voiceAgentSubRoutes = [
+    ('/voice-agent', 'Calls & Transcripts'),
+    ('/voice-agent/routing', 'Bot & Applet Routing'),
+  ];
+
   void _toggleNavGroup(String key) {
     setState(() {
       if (_expandedNavGroups.contains(key)) {
@@ -873,6 +887,19 @@ class _AppScaffoldState extends State<AppScaffold> {
             currentRoute: widget.currentRoute,
             subRoutes: _lifecycleSubRoutes,
             onToggleExpand: () => _toggleNavGroup('/asset-lifecycle'),
+          ),
+        );
+      } else if (s.route == '/voice-agent') {
+        widgets.add(
+          _ExpandableNavItem(
+            icon: s.icon,
+            label: s.label,
+            inSection: _isVoiceAgentRoute(widget.currentRoute),
+            expanded: _expandedNavGroups.contains('/voice-agent'),
+            accentColor: roleAccent,
+            currentRoute: widget.currentRoute,
+            subRoutes: _voiceAgentSubRoutes,
+            onToggleExpand: () => _toggleNavGroup('/voice-agent'),
           ),
         );
       } else {

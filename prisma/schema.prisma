@@ -3281,54 +3281,96 @@ model ExotelPhoneNumber {
   phone_number    String    @unique  // E.164 format
   friendly_name   String?             // "Mettupalayam IVR Line"
   exotel_sid      String?   @unique  // Exotel's internal SID for this number
+  voice_url       String?             // Attached App Bazaar VoiceUrl e.g. .../start_voice/1418686
+  flow_id         String?             // Extracted App / Flow ID e.g. "1418686"
+  sip_did         String?             // Internal trunk/SIP landing DID e.g. "01141185572"
+  tenant_id       String?
   is_active       Boolean   @default(true)
   assigned_org_id Int?               // Which org unit this number serves
   assigned_at     DateTime?
-  assigned_by     Int?               // SuperAdmin user ID who made the assignment
+  assigned_by     Int?               // User ID who made the assignment
   created_at      DateTime  @default(now())
   updated_at      DateTime  @updatedAt
 
-  assigned_org     OrgUnit?            @relation("OrgUnitExotelPhone", fields: [assigned_org_id], references: [id])
-  assigned_by_user User?              @relation("PhoneAssignedBy", fields: [assigned_by], references: [id])
+  assigned_org     OrgUnit?              @relation("OrgUnitExotelPhone", fields: [assigned_org_id], references: [id])
+  assigned_by_user User?                 @relation("PhoneAssignedBy", fields: [assigned_by], references: [id])
   bot_assignments  ExotelBotAssignment[]
 
   @@index([assigned_org_id])
+  @@index([flow_id])
+  @@index([sip_did])
   @@map("exotel_phone_numbers")
 }
 
 /// Tracks Exotel AI voicebots synced from the Exotel platform.
 model ExotelBot {
-  id           Int       @id @default(autoincrement())
-  bot_id       String    @unique  // Exotel bot ID
-  bot_name     String              // "Mettupalayam Complaint Bot"
-  bot_version  String?             // "v11"
-  description  String?
-  is_active    Boolean   @default(true)
-  created_at   DateTime  @default(now())
-  updated_at   DateTime  @updatedAt
+  id                  Int       @id @default(autoincrement())
+  bot_id              String    @unique  // Exotel bot ID
+  bot_name            String              // "Coimbatore Helpline Bot"
+  bot_version         String?             // "v6"
+  assistant_id        String?             // Exotel assistant UUID
+  assistant_name      String?
+  flow_id             String?             // Linked App Bazaar Flow ID if mapped
+  supported_languages String[]  @default([])
+  webhook_config      Json?
+  tools_snapshot      Json?
+  description         String?
+  is_active           Boolean   @default(true)
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
 
+  applets     ExotelApplet[]
   assignments ExotelBotAssignment[]
 
   @@map("exotel_bots")
 }
 
-/// Links an Exotel bot + phone number to a specific org unit.
-/// SuperAdmin creates these assignments so each local body gets its own bot.
+/// Tracks Exotel App Bazaar flows / Voicebot applets discovered via ExoPhone
+/// VoiceUrl or registered by admins.
+model ExotelApplet {
+  id          Int      @id @default(autoincrement())
+  flow_id     String   @unique // App Bazaar Flow / App ID e.g. "1418686"
+  applet_name String
+  applet_type String   @default("voicebot") // voicebot | ivr_flow | passthru
+  voice_url   String?
+  bot_id      Int?
+  tenant_id   String?
+  description String?
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  bot         ExotelBot?            @relation(fields: [bot_id], references: [id])
+  assignments ExotelBotAssignment[]
+
+  @@index([tenant_id])
+  @@map("exotel_applets")
+}
+
+/// Links an Exotel bot + optional applet/flow + optional phone number to a
+/// specific org unit so webhooks & AI tools resolve tenant/branch scope cleanly.
 model ExotelBotAssignment {
   id              Int      @id @default(autoincrement())
+  tenant_id       String?
   bot_id          Int
-  phone_number_id Int
+  applet_id       Int?
+  flow_id         String?
+  phone_number_id Int?
   org_unit_id     Int
-  assigned_by     Int               // SuperAdmin user ID
+  tool_secret     String?  @unique
+  allowed_tools   Json?
+  assigned_by     Int
   is_active       Boolean  @default(true)
   created_at      DateTime @default(now())
 
-  bot          ExotelBot         @relation(fields: [bot_id], references: [id])
-  phone_number ExotelPhoneNumber @relation(fields: [phone_number_id], references: [id])
-  org_unit     OrgUnit           @relation(fields: [org_unit_id], references: [id])
+  bot          ExotelBot          @relation(fields: [bot_id], references: [id])
+  applet       ExotelApplet?      @relation(fields: [applet_id], references: [id])
+  phone_number ExotelPhoneNumber? @relation(fields: [phone_number_id], references: [id])
+  org_unit     OrgUnit            @relation(fields: [org_unit_id], references: [id])
 
-  @@unique([bot_id, phone_number_id, org_unit_id])
   @@index([org_unit_id])
+  @@index([flow_id])
+  @@index([tenant_id])
   @@map("exotel_bot_assignments")
 }
 

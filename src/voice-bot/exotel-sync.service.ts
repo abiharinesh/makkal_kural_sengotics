@@ -65,56 +65,145 @@ export class ExotelSyncService {
     }
   }
 
-  async syncPhoneNumbers(): Promise<{ synced: number; total: number }> {
+  private extractFlowId(voiceUrl?: string | null): string | null {
+    if (!voiceUrl) return null;
+    const m = String(voiceUrl).match(/(?:start_voice|start|flows?)\/(\d+)/i);
+    return m ? m[1] : null;
+  }
+
+  private normalizePhoneE164(raw?: string | null): string {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.length === 10) return `+91${digits}`;
+    if (digits.length === 11 && digits.startsWith('0')) return `+91${digits.slice(1)}`;
+    if (String(raw).trim().startsWith('+')) return String(raw).trim();
+    return `+${digits}`;
+  }
+
+  async syncPhoneNumbers(tenantId?: string): Promise<{ synced: number; total: number; applets_discovered: number }> {
     const urls = [
-      `https://api.in.exotel.com/v1/Accounts/${this.accountSid}/IncomingPhoneNumbers.json`,
+      `https://api.exotel.com/v2_beta/Accounts/${this.accountSid}/IncomingPhoneNumbers`,
       `https://api.exotel.com/v1/Accounts/${this.accountSid}/IncomingPhoneNumbers.json`,
+      `https://api.in.exotel.com/v2_beta/Accounts/${this.accountSid}/IncomingPhoneNumbers`,
+      `https://api.in.exotel.com/v1/Accounts/${this.accountSid}/IncomingPhoneNumbers.json`,
     ];
-    let data: any = null;
+    let numbers: any[] = [];
     let lastErr: Error | null = null;
     for (const url of urls) {
       try {
-        data = await this.exotelFetch(url);
-        break;
+        const data = await this.exotelFetch(url);
+        const list =
+          data?.incoming_phone_numbers ??
+          data?.IncomingPhoneNumbers ??
+          (data?.IncomingPhoneNumber ? [data.IncomingPhoneNumber] : []);
+        if (Array.isArray(list) && list.length > 0) {
+          numbers = list;
+          break;
+        }
       } catch (err) {
         lastErr = err as Error;
+        this.logger.warn(`[SYNC-PHONES] ${url} failed: ${(err as Error).message}`);
       }
     }
-    if (!data && lastErr) throw lastErr;
-    const numbers = data?.IncomingPhoneNumbers ?? data?.incoming_phone_numbers ?? [];
-    if (!Array.isArray(numbers)) return { synced: 0, total: 0 };
+    if (numbers.length === 0 && lastErr) throw lastErr;
+
+    // Correlate trunk SIP DID (e.g. 01141185572) -> ExoPhone from recent Calls.json
+    const didByPhone = new Map<string, string>();
+    for (const callUrl of [
+      `https://api.exotel.com/v1/Accounts/${this.accountSid}/Calls.json?PageSize=25`,
+      `https://api.in.exotel.com/v1/Accounts/${this.accountSid}/Calls.json?PageSize=25`,
+    ]) {
+      try {
+        const cData = await this.exotelFetch(callUrl);
+        const calls = cData?.Calls ?? cData?.calls ?? [];
+        if (Array.isArray(calls)) {
+          for (const c of calls) {
+            const pNorm = this.normalizePhoneE164(c.PhoneNumber || c.PhoneNumberSid);
+            const trunkDid = String(c.To || '').trim();
+            if (pNorm && trunkDid && trunkDid !== pNorm && !didByPhone.has(pNorm)) {
+              didByPhone.set(pNorm, trunkDid);
+            }
+          }
+          break;
+        }
+      } catch {
+        // Optional enrichment
+      }
+    }
 
     let synced = 0;
+    let appletsDiscovered = 0;
     for (const num of numbers) {
-      const phoneNumber = num.PhoneNumber ?? num.phone_number ?? num.Number ?? '';
+      const rawPhone = num.phone_number ?? num.PhoneNumber ?? num.Number ?? '';
+      const phoneNumber = this.normalizePhoneE164(rawPhone);
       if (!phoneNumber) continue;
-      const sid = num.Sid ?? num.sid ?? null;
-      const friendlyName = num.FriendlyName ?? num.friendly_name ?? null;
+      const sid = num.sid ?? num.Sid ?? null;
+      const friendlyName = num.friendly_name ?? num.FriendlyName ?? null;
+      const voiceUrl = num.voice_url ?? num.VoiceUrl ?? null;
+      const flowId = this.extractFlowId(voiceUrl);
+      const sipDid = didByPhone.get(phoneNumber) ?? null;
 
       await this.prisma.exotelPhoneNumber.upsert({
         where: { phone_number: phoneNumber },
-        create: { phone_number: phoneNumber, friendly_name: friendlyName, exotel_sid: sid, is_active: true },
-        update: { friendly_name: friendlyName, exotel_sid: sid, updated_at: new Date() },
+        create: {
+          phone_number: phoneNumber,
+          friendly_name: friendlyName,
+          exotel_sid: sid,
+          voice_url: voiceUrl,
+          flow_id: flowId,
+          sip_did: sipDid,
+          tenant_id: tenantId ?? null,
+          is_active: true,
+        },
+        update: {
+          ...(friendlyName ? { friendly_name: friendlyName } : {}),
+          ...(sid ? { exotel_sid: sid } : {}),
+          ...(voiceUrl ? { voice_url: voiceUrl } : {}),
+          ...(flowId ? { flow_id: flowId } : {}),
+          ...(sipDid ? { sip_did: sipDid } : {}),
+          updated_at: new Date(),
+        },
       });
       synced++;
+
+      if (flowId) {
+        await this.prisma.exotelApplet.upsert({
+          where: { flow_id: flowId },
+          create: {
+            flow_id: flowId,
+            applet_name: friendlyName ? `Flow ${flowId} (${friendlyName})` : `App Bazaar Flow ${flowId}`,
+            applet_type: 'voicebot',
+            voice_url: voiceUrl,
+            tenant_id: tenantId ?? null,
+            description: `Discovered from ExoPhone ${phoneNumber}`,
+            is_active: true,
+          },
+          update: {
+            ...(voiceUrl ? { voice_url: voiceUrl } : {}),
+            updated_at: new Date(),
+          },
+        });
+        appletsDiscovered++;
+      }
     }
-    return { synced, total: numbers.length };
+    return { synced, total: numbers.length, applets_discovered: appletsDiscovered };
   }
 
-  async syncBots(): Promise<{ synced: number; total: number; source?: string }> {
+  async syncBots(tenantId?: string): Promise<{ synced: number; total: number; source?: string }> {
     const urls = [
+      `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?limit=100`,
+      `https://voicebot.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/voicebots?limit=100`,
       `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/bots`,
-      `https://voicebot.in.exotel.com/voicebot/api/v1/accounts/${this.accountSid}/bots`,
-      `https://api.in.exotel.com/v2/accounts/${this.accountSid}/bots`,
-      `https://api.exotel.com/v2/accounts/${this.accountSid}/bots`,
     ];
 
     let bots: any[] = [];
-    let source = 'exotel_api';
+    let source = 'exotel_voicebot_v2';
     for (const url of urls) {
       try {
         const data = await this.exotelFetch(url);
-        const list = data?.bots ?? data?.data ?? data?.Bots ?? [];
+        const list = Array.isArray(data?.response)
+          ? data.response
+          : data?.bots ?? data?.data ?? data?.Bots ?? [];
         if (Array.isArray(list) && list.length > 0) {
           bots = list;
           break;
@@ -129,14 +218,89 @@ export class ExotelSyncService {
       const botId = bot.id ?? bot.bot_id ?? bot.BotId ?? '';
       if (!botId) continue;
       const botName = bot.name ?? bot.bot_name ?? bot.BotName ?? 'Unknown Bot';
-      const version = bot.version ?? bot.bot_version ?? null;
-      const description = bot.description ?? null;
+      const version = bot.stable_version ?? bot.latest_version ?? bot.version ?? bot.bot_version ?? null;
+      const assistantId = bot.assistant_config?.id ? String(bot.assistant_config.id) : null;
+      const supportedLanguages = Array.isArray(bot.supported_languages)
+        ? bot.supported_languages.map((l: any) => String(l))
+        : [];
+      const webhookConfig = bot.webhook_config ?? null;
+      let assistantName: string | null = null;
+      let description: string | null = bot.description ?? bot.assistant_config?.description ?? null;
+      let toolsSnapshot: any = null;
 
-      await this.prisma.exotelBot.upsert({
+      // Enrich bot with attached Assistant & Tool Server entries
+      if (assistantId) {
+        try {
+          const aJson = await this.exotelFetch(
+            `https://voicebot.in.exotel.com/voicebot/api/v2/accounts/${this.accountSid}/assistants/${assistantId}`,
+          );
+          const aData = aJson?.response?.data ?? aJson?.data ?? {};
+          assistantName = aData?.name ?? null;
+          if (!description && aData?.description) description = String(aData.description);
+          const agentTools = Array.isArray(aData?.agents)
+            ? aData.agents.flatMap((ag: any) => [
+                ...(Array.isArray(ag?.tools) ? ag.tools : []),
+                ...(Array.isArray(ag?.mcp_tools) ? ag.mcp_tools : []),
+              ])
+            : [];
+          const rawTools = [
+            ...(Array.isArray(aData?.tools) ? aData.tools : []),
+            ...(Array.isArray(aData?.mcp_tools) ? aData.mcp_tools : []),
+            ...agentTools,
+          ];
+          const seenToolIds = new Set<string>();
+          const compactTools: Array<{ id: string; name: string; tool_name: string; description: string }> = [];
+          for (const t of rawTools) {
+            const tid = String(t?.id || t?.name || '');
+            if (!tid || seenToolIds.has(tid)) continue;
+            seenToolIds.add(tid);
+            compactTools.push({
+              id: String(t?.id || ''),
+              name: String(t?.name || ''),
+              tool_name: String(t?.tool_name || ''),
+              description: String(t?.description || '').slice(0, 200),
+            });
+          }
+          if (compactTools.length > 0) toolsSnapshot = compactTools;
+        } catch (err) {
+          this.logger.warn(`[SYNC-BOTS] assistant fetch ${assistantId} skipped: ${(err as Error).message}`);
+        }
+      }
+
+      const upsertedBot = await this.prisma.exotelBot.upsert({
         where: { bot_id: String(botId) },
-        create: { bot_id: String(botId), bot_name: botName, bot_version: version, description, is_active: true },
-        update: { bot_name: botName, bot_version: version, description, updated_at: new Date() },
+        create: {
+          bot_id: String(botId),
+          bot_name: botName,
+          bot_version: version,
+          assistant_id: assistantId,
+          assistant_name: assistantName,
+          supported_languages: supportedLanguages,
+          webhook_config: webhookConfig as any,
+          tools_snapshot: toolsSnapshot as any,
+          description,
+          is_active: bot.status ? String(bot.status).toLowerCase() === 'active' : true,
+        },
+        update: {
+          bot_name: botName,
+          bot_version: version,
+          ...(assistantId ? { assistant_id: assistantId } : {}),
+          ...(assistantName ? { assistant_name: assistantName } : {}),
+          ...(supportedLanguages.length > 0 ? { supported_languages: supportedLanguages } : {}),
+          ...(webhookConfig ? { webhook_config: webhookConfig as any } : {}),
+          ...(toolsSnapshot ? { tools_snapshot: toolsSnapshot as any } : {}),
+          ...(description ? { description } : {}),
+          updated_at: new Date(),
+        },
       });
+
+      // If tenant only has one active applet without a bot link yet, leave unforced or preserve existing link
+      if (upsertedBot.flow_id) {
+        await this.prisma.exotelApplet.updateMany({
+          where: { flow_id: upsertedBot.flow_id },
+          data: { bot_id: upsertedBot.id, ...(tenantId ? { tenant_id: tenantId } : {}) },
+        });
+      }
       synced++;
     }
 
@@ -168,6 +332,14 @@ export class ExotelSyncService {
     }
 
     return { synced, total: bots.length || synced, source };
+  }
+
+  async syncAll(tenantId?: string) {
+    const [phonesRes, botsRes] = await Promise.all([
+      this.syncPhoneNumbers(tenantId).catch((e) => ({ synced: 0, total: 0, applets_discovered: 0, error: (e as Error).message })),
+      this.syncBots(tenantId).catch((e) => ({ synced: 0, total: 0, source: 'error', error: (e as Error).message })),
+    ]);
+    return { phones: phonesRes, bots: botsRes };
   }
 
   async syncInteractionHistory(dateFrom?: Date, dateTo?: Date): Promise<SyncResult> {

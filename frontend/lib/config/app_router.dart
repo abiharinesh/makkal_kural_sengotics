@@ -728,6 +728,10 @@ GoRouter createRouter(AuthBloc authBloc) {
             builder: (context, state) => const VoiceAgentHub(),
           ),
           GoRoute(
+            path: '/voice-agent/routing',
+            builder: (context, state) => const VoiceAgentHub(initialIndex: 2),
+          ),
+          GoRoute(
             path: '/water',
             builder: (context, state) => const WaterSupplyHub(),
           ),
@@ -1105,6 +1109,8 @@ String _getTitle(String location) {
       return 'Field workforce';
     case '/voice-agent':
       return 'AI Voice Agent';
+    case '/voice-agent/routing':
+      return 'AI Voice Agent — Bot & Applet Routing';
     case '/water':
       return 'Water Supply';
     case '/insights':
