@@ -94,7 +94,7 @@ function extractRoutingParams(
  * Exotel AI Voice Bot webhook & tool controller (`/api/bot/*` and
  * bot-scoped `/api/bot/by-bot/:botKey/*`).
  */
-@Controller('api/bot')
+@Controller(['api/bot', 'api/ivr/bot'])
 export class VoiceBotController {
   private readonly logger = new Logger(VoiceBotController.name);
 

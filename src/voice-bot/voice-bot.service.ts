@@ -26,7 +26,59 @@ const LANDMARK_DICT: Record<string, string[]> = {
   'நகர்': ['nagar'],
   'காலனி': ['colony'],
   'செக்போஸ்ட்': ['checkpost'],
+  'டி.பி': ['db'],
+  'டிபி': ['db'],
+  'ஆர்.எஸ்': ['rs', 'rspuram'],
+  'ஆர்எஸ்': ['rs', 'rspuram'],
+  'ஆர்.எல்': ['rs', 'rspuram'],
+  'ஆர்.எஸ்.புரம்': ['rs', 'puram', 'rspuram'],
+  'ஆர்எஸ்புரம்': ['rs', 'puram', 'rspuram'],
+  'புரம்': ['puram'],
+  'காந்திபுரம்': ['gandhipuram'],
+  'சாய்பாபா': ['saibaba'],
+  'பீளமேடு': ['peelamedu'],
+  'உக்கடம்': ['ukkadam'],
+  'சிங்காநல்லூர்': ['singanallur'],
+  'போத்தனூர்': ['podanur'],
+  'வடவள்ளி': ['vadavalli'],
+  'டவுன் ஹால்': ['town', 'hall'],
+  'ரேஸ் கோர்ஸ்': ['race', 'course'],
+  'அவினாசி': ['avinashi'],
+  'திருச்சி': ['trichy'],
+  'மருதமலை': ['marudhamalai'],
+  'மேட்டுப்பாளையம்': ['mettupalayam'],
+  'ஒப்பணக்கார': ['oppanakara'],
+  'பிக் பஜார்': ['big', 'bazaar'],
+  'பெரியகுளம்': ['periyakulam'],
 };
+
+const GENERIC_LOCATION_TOKENS = new Set([
+  'road',
+  'street',
+  'main',
+  'nagar',
+  'colony',
+  'bus',
+  'stand',
+  'station',
+  'temple',
+  'kovil',
+  'gate',
+  'lake',
+  'near',
+  'kitta',
+  'bridge',
+  'market',
+  'school',
+  'college',
+  'hospital',
+]);
+
+function normalizePlaceText(value: string): string {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[.\s,;_-]+/g, '');
+}
 
 @Injectable()
 export class VoiceBotService {
@@ -345,6 +397,55 @@ export class VoiceBotService {
       }
     }
 
+    // 6b. Live caller_phone active session fallback (if Exotel Tool Server omitted session_id/bot_id or sent stale branch_code)
+    const rawPhone = String((data as any).caller_phone || '').trim();
+    const callerDigits = rawPhone.replace(/\D/g, '').slice(-10);
+    if (callerDigits.length >= 8) {
+      const recentWindow = new Date(Date.now() - 30 * 60 * 1000);
+      const recentSession = await this.prisma.exotelInteraction.findFirst({
+        where: {
+          started_at: { gte: recentWindow },
+          customer_number: { endsWith: callerDigits },
+        },
+        orderBy: { started_at: 'desc' },
+      });
+      if (recentSession) {
+        const meta: any = recentSession.metadata || {};
+        const orgFromSession = meta?._webhook_meta?.org_unit_id;
+        if (orgFromSession) {
+          const unit = await this.prisma.orgUnit.findFirst({
+            where: { id: Number(orgFromSession), ...activeOrgFilter },
+          });
+          if (unit) {
+            return {
+              orgUnit: unit,
+              resolvedBy: 'recent_caller_session',
+              matchedBotId: recentSession.bot_id ?? null,
+              matchedFlowId: null,
+            };
+          }
+        }
+        if (recentSession.bot_id) {
+          const bySeenBot = await this.prisma.exotelBotAssignment.findFirst({
+            where: {
+              is_active: true,
+              bot: { bot_id: recentSession.bot_id },
+              org_unit: activeOrgFilter,
+            },
+            include: { org_unit: true },
+          });
+          if (bySeenBot?.org_unit) {
+            return {
+              orgUnit: bySeenBot.org_unit,
+              resolvedBy: 'recent_caller_bot',
+              matchedBotId: recentSession.bot_id,
+              matchedFlowId: bySeenBot.flow_id ?? null,
+            };
+          }
+        }
+      }
+    }
+
     // 7. Unique pole_id match fallback
     if (data.pole_id) {
       const cleanPole = String(data.pole_id).trim();
@@ -420,6 +521,7 @@ export class VoiceBotService {
   async createBotComplaint(data: {
     service_type?: string;
     ward_number?: number | string;
+    area_name?: string;
     pole_id?: string;
     issue_description?: string;
     caller_phone?: string;
@@ -480,6 +582,20 @@ export class VoiceBotService {
       if (pole) {
         poleId = pole.id;
         if (!wardId && pole.ward_id) wardId = pole.ward_id;
+      }
+    }
+
+    if (orgUnitId != null && (wardId == null || resolvedWardNumber == null)) {
+      const areaHint = [data.area_name, data.issue_description].filter(Boolean).join(' ').trim();
+      if (areaHint) {
+        const inferred = await this.findBestWardAndPoleForArea(orgUnitId, areaHint);
+        if (wardId == null && inferred.ward) {
+          wardId = inferred.ward.id;
+          resolvedWardNumber = inferred.ward.ward_number;
+        }
+        if (poleId == null && serviceType === 'street_light' && inferred.bestPole) {
+          poleId = inferred.bestPole.id;
+        }
       }
     }
 
@@ -720,6 +836,162 @@ export class VoiceBotService {
     }
   }
 
+  private extractNormalizedWords(value: string): string[] {
+    return String(value || '')
+      .toLowerCase()
+      .split(/[\s,;_/-]+/)
+      .map((w) => w.replace(/\./g, '').trim())
+      .filter((w) => w.length > 0);
+  }
+
+  private tokenMatchesWords(token: string, haystackRaw: string, haystackWords: string[], haystackNorm: string): boolean {
+    const cleanTok = token.replace(/\./g, '').trim().toLowerCase();
+    if (!cleanTok) return false;
+    if (cleanTok.length <= 3) {
+      return haystackWords.includes(cleanTok);
+    }
+    return haystackWords.includes(cleanTok) || haystackRaw.includes(cleanTok) || haystackNorm.includes(cleanTok);
+  }
+
+  private async findBestWardAndPoleForArea(
+    orgUnitId: number | null,
+    rawAreaInput: string,
+    wardRecordInput?: any,
+  ): Promise<{ ward: any | null; bestPole: any | null; candidatePoles: any[] }> {
+    const rawArea = String(rawAreaInput || '').trim().toLowerCase();
+    const normArea = normalizePlaceText(rawArea);
+    const specificSet = new Set<string>();
+    const genericSet = new Set<string>();
+
+    if (rawArea) {
+      for (const [ta, enList] of Object.entries(LANDMARK_DICT)) {
+        const taLower = ta.toLowerCase();
+        const taNorm = normalizePlaceText(ta);
+        if (rawArea.includes(taLower) || (taNorm.length >= 3 && normArea.includes(taNorm))) {
+          for (const en of enList) {
+            const clean = en.replace(/\./g, '').toLowerCase();
+            if (!clean) continue;
+            if (GENERIC_LOCATION_TOKENS.has(clean)) genericSet.add(clean);
+            else specificSet.add(clean);
+          }
+        }
+      }
+      for (const w of this.extractNormalizedWords(rawArea)) {
+        if (w.length < 2) continue;
+        if (GENERIC_LOCATION_TOKENS.has(w)) genericSet.add(w);
+        else specificSet.add(w);
+      }
+    }
+
+    const specificTokens = Array.from(specificSet);
+    const genericTokens = Array.from(genericSet);
+
+    let wardRecord = wardRecordInput ?? null;
+    if (!wardRecord && (rawArea || specificTokens.length > 0)) {
+      const wards = await this.prisma.ward.findMany({
+        where: orgUnitId != null ? { org_unit_id: orgUnitId } : {},
+        select: { id: true, ward_number: true, name_en: true, name_ta: true },
+      });
+
+      let bestWard: any = null;
+      let bestWardScore = 0;
+      for (const w of wards) {
+        const enRaw = (w.name_en || '').toLowerCase();
+        const taRaw = (w.name_ta || '').toLowerCase();
+        const enNorm = normalizePlaceText(enRaw);
+        const taNorm = normalizePlaceText(taRaw);
+        const wWords = this.extractNormalizedWords(`${enRaw} ${taRaw}`);
+        const wNorm = `${enNorm}${taNorm}`;
+        let score = 0;
+
+        if (enNorm.length >= 3 && normArea.length >= 3 && (normArea.includes(enNorm) || enNorm.includes(normArea))) score += 12;
+        if (taNorm.length >= 3 && normArea.length >= 3 && (normArea.includes(taNorm) || taNorm.includes(normArea))) score += 12;
+        for (const t of specificTokens) {
+          if (this.tokenMatchesWords(t, `${enRaw} ${taRaw}`, wWords, wNorm)) score += 6;
+        }
+        if (score > bestWardScore) {
+          bestWardScore = score;
+          bestWard = w;
+        }
+      }
+      if (bestWardScore > 0) wardRecord = bestWard;
+    }
+
+    const poleWhere = wardRecord
+      ? { ward_id: wardRecord.id }
+      : orgUnitId != null
+        ? { org_unit_id: orgUnitId }
+        : {};
+    const dbPoles = await this.prisma.electricPole.findMany({
+      where: poleWhere,
+      include: {
+        ward: { select: { id: true, ward_number: true, name_en: true, name_ta: true } },
+      },
+      take: 200,
+    });
+
+    let bestPole: any = null;
+    let candidatePoles: any[] = [];
+
+    if (specificTokens.length > 0 || normArea.length >= 4) {
+      const scored = dbPoles
+        .map((p) => {
+          const lmRaw = (p.landmarks || []).join(' ').toLowerCase();
+          const lmWords = this.extractNormalizedWords(lmRaw);
+          const lmNorm = normalizePlaceText(lmRaw);
+          const pNoRaw = (p.pole_number || '').toLowerCase();
+          const pNoWords = this.extractNormalizedWords(pNoRaw);
+          const pNoNorm = normalizePlaceText(pNoRaw);
+          const wRaw = `${p.ward?.name_en || ''} ${p.ward?.name_ta || ''}`.toLowerCase();
+          const wWords = this.extractNormalizedWords(wRaw);
+          const wNorm = normalizePlaceText(wRaw);
+
+          let score = p.ward_id ? 3 : 0;
+          let hits = 0;
+          if (normArea.length >= 4 && (lmNorm.includes(normArea) || wNorm.includes(normArea))) {
+            score += 12;
+            hits += 2;
+          }
+          for (const t of specificTokens) {
+            if (this.tokenMatchesWords(t, lmRaw, lmWords, lmNorm)) {
+              score += 5;
+              hits++;
+            }
+            if (this.tokenMatchesWords(t, pNoRaw, pNoWords, pNoNorm)) {
+              score += 6;
+              hits++;
+            }
+            if (this.tokenMatchesWords(t, wRaw, wWords, wNorm)) {
+              score += 4;
+              hits++;
+            }
+          }
+          if (hits > 0) {
+            for (const g of genericTokens) {
+              if (this.tokenMatchesWords(g, lmRaw, lmWords, lmNorm)) score += 1;
+            }
+          }
+          return { pole: p, score, hits };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      const topMatches = scored.filter((s) => s.hits > 0);
+      if (topMatches.length > 0) {
+        bestPole = topMatches[0].pole;
+        candidatePoles = topMatches.slice(0, 3).map((m) => m.pole);
+        if (!wardRecord && bestPole.ward) wardRecord = bestPole.ward;
+      } else if (wardRecord && dbPoles.length > 0) {
+        candidatePoles = dbPoles.slice(0, 3);
+        bestPole = candidatePoles[0];
+      }
+    } else if (wardRecord && dbPoles.length > 0) {
+      candidatePoles = dbPoles.slice(0, 3);
+      bestPole = candidatePoles[0];
+    }
+
+    return { ward: wardRecord, bestPole, candidatePoles };
+  }
+
   async lookupInfra(data: {
     pole_id?: string;
     ward_number?: number | string;
@@ -833,107 +1105,41 @@ export class VoiceBotService {
 
       let candidatePoles: any[] = [];
       if (data.area_name || (!poleResult && wardRecord)) {
-        const rawArea = String(data.area_name || '').trim().toLowerCase();
-        const tokens: string[] = [];
-        for (const [ta, enList] of Object.entries(LANDMARK_DICT)) {
-          if (rawArea.includes(ta.toLowerCase())) tokens.push(...enList);
-        }
-        rawArea.split(/[\s,;-]+/).forEach((w) => {
-          if (w.length >= 2) tokens.push(w);
-        });
+        const rawArea = String(data.area_name || '').trim();
+        const areaMatch = await this.findBestWardAndPoleForArea(
+          orgUnit?.id ?? null,
+          rawArea,
+          wardRecord,
+        );
 
-        const dbPoles = await this.prisma.electricPole.findMany({
-          where: wardRecord ? { ward_id: wardRecord.id } : orgFilter,
-          include: {
-            ward: { select: { ward_number: true, name_en: true, name_ta: true } },
-          },
-          take: 200,
-        });
-
-        if (tokens.length > 0) {
-          const scored = dbPoles
-            .map((p) => {
-              const lmStr = (p.landmarks || []).join(' ').toLowerCase();
-              const pNo = (p.pole_number || '').toLowerCase();
-              const wName = `${p.ward?.name_en || ''} ${p.ward?.name_ta || ''}`.toLowerCase();
-              let score = p.ward_id ? 5 : 0;
-              let hits = 0;
-              if (rawArea.length >= 3 && (lmStr.includes(rawArea) || wName.includes(rawArea))) {
-                score += 10;
-                hits += 2;
-              }
-              for (const t of tokens) {
-                if (lmStr.includes(t)) {
-                  score += 4;
-                  hits++;
-                }
-                if (pNo.includes(t)) {
-                  score += 5;
-                  hits++;
-                }
-                if (wName.includes(t)) {
-                  score += 3;
-                  hits++;
-                }
-              }
-              return { pole: p, score, hits };
-            })
-            .sort((a, b) => b.score - a.score);
-
-          const topMatches = scored.filter((s) => s.hits > 0);
-          if (topMatches.length > 0 && !poleResult) {
-            const best = topMatches[0].pole;
-            poleResult = {
-              pole_number: best.pole_number,
-              keypad_id: best.keypad_id,
-              ward_number: best.ward?.ward_number ?? null,
-              ward_name: best.ward?.name_en ?? null,
-              landmark: best.landmarks?.join('; ') || best.pole_number,
-              location: best.pole_number,
-            };
-            if (!wardResult && best.ward) {
-              wardResult = {
-                ward_number: best.ward.ward_number,
-                name_en: best.ward.name_en,
-                name_ta: best.ward.name_ta,
-              };
-            }
-          }
-          candidatePoles = topMatches.slice(0, 3).map((m) => m.pole);
-        } else if (wardRecord) {
-          candidatePoles = dbPoles.slice(0, 3);
-          if (!poleResult && candidatePoles.length > 0) {
-            const first = candidatePoles[0];
-            poleResult = {
-              pole_number: first.pole_number,
-              keypad_id: first.keypad_id,
-              ward_number: first.ward?.ward_number ?? null,
-              ward_name: first.ward?.name_en ?? null,
-              landmark: first.landmarks?.join('; ') || first.pole_number,
-              location: first.pole_number,
-            };
-          }
+        if (!wardRecord && !wardResult && areaMatch.ward) {
+          wardRecord = areaMatch.ward;
+          wardResult = {
+            ward_number: areaMatch.ward.ward_number,
+            name_en: areaMatch.ward.name_en,
+            name_ta: areaMatch.ward.name_ta,
+          };
         }
 
-        if (!wardResult && data.area_name) {
-          const area = String(data.area_name).trim();
-          const ward = await this.prisma.ward.findFirst({
-            where: {
-              ...orgFilter,
-              OR: [
-                { name_en: { contains: area, mode: 'insensitive' } },
-                { name_ta: { contains: area, mode: 'insensitive' } },
-              ],
-            },
-          });
-          if (ward) {
+        if (!poleResult && areaMatch.bestPole) {
+          const best = areaMatch.bestPole;
+          poleResult = {
+            pole_number: best.pole_number,
+            keypad_id: best.keypad_id,
+            ward_number: best.ward?.ward_number ?? wardResult?.ward_number ?? null,
+            ward_name: best.ward?.name_en ?? wardResult?.name_en ?? null,
+            landmark: best.landmarks?.join('; ') || best.pole_number,
+            location: best.pole_number,
+          };
+          if (!wardResult && best.ward) {
             wardResult = {
-              ward_number: ward.ward_number,
-              name_en: ward.name_en,
-              name_ta: ward.name_ta,
+              ward_number: best.ward.ward_number,
+              name_en: best.ward.name_en,
+              name_ta: best.ward.name_ta,
             };
           }
         }
+        candidatePoles = areaMatch.candidatePoles;
       }
 
       const isFound = Boolean(poleResult || wardResult);
